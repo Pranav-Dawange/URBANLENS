@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -32,3 +32,7 @@ Thumbs.db
 
 # Production DB (large - not committed)
 database/urbanlens.db
+
+# SQLite WAL-mode journal files (transient lock artifacts, never commit)
+database/*.db-shm
+database/*.db-wal

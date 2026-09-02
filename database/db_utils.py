@@ -94,19 +94,31 @@ def _get_model():
 
 def _get_explainer():
     """
-    Load and cache the SHAP TreeExplainer.
+    Build and cache a fresh shap.TreeExplainer wrapping the trained RF model.
 
-    Returns None if the explainer cannot be loaded (e.g. numba version
-    mismatch between training and inference environments).  Callers must
-    handle a None return gracefully.
+    The pre-serialised urbanlens_shap_explainer.pkl is NOT loaded here.
+    That pkl was created in a different numba/Python environment and causes
+    a 'TypeError: code expected at most 16 arguments, got 18' when unpickled
+    in Python 3.10+.  Building the explainer fresh from the already-working
+    RandomForestRegressor takes only a few seconds at startup and produces
+    correct, environment-stable SHAP values.
+
+    Raises
+    ------
+    RuntimeError
+        If shap.TreeExplainer cannot be built (e.g. shap not installed).
+        Let this propagate so callers surface a clear error rather than
+        silently serving non-SHAP numbers.
     """
     if "explainer" not in _CACHE:
-        try:
-            _CACHE["explainer"] = joblib.load(EXPLAINER_PATH)
-        except Exception as exc:
-            _CACHE["explainer"] = None
-            _CACHE["explainer_error"] = str(exc)
-    return _CACHE.get("explainer")
+        import shap  # imported here to keep top-level imports light
+        model, _ = _get_model()
+        # feature_perturbation='tree_path_dependent' matches the default used
+        # when the original explainer pkl was created during training.
+        _CACHE["explainer"] = shap.TreeExplainer(
+            model, feature_perturbation="tree_path_dependent"
+        )
+    return _CACHE["explainer"]
 
 
 # =============================================================
@@ -143,8 +155,7 @@ def _build_feature_row(loc, con):
     lat = loc["latitude"]
 
     # -- Step 1: k=16 nearest neighbours from DB (excluding self) --------
-    # Euclidean squared distance in degrees used for ranking; consistent
-    # with dist_from_center formula and negligible distortion at Pune scale.
+    # Fetch 50 neighbours using Euclidean to ensure we catch the true top 16 Haversine
     rows = con.execute(
         """
         SELECT ndvi, ndbi, ndwi, population,
@@ -154,26 +165,53 @@ def _build_feature_row(loc, con):
                   ((latitude  - ?) * (latitude  - ?))
         LIMIT  ?
         """,
-        (lon, lon, lat, lat, K_NEIGHBOURS + 1),  # +1 to allow self-exclusion
+        (lon, lon, lat, lat, K_NEIGHBOURS + 30),  
     ).fetchall()
 
-    # Separate self from neighbours (closest row is always self if present)
-    neighbour_rows = rows[1:] if len(rows) > 1 else rows
-
-    if not neighbour_rows:
+    if not rows:
         # Fallback: fill neighbourhood features with the location's own values
         neighbour_rows = [(loc["ndvi"], loc["ndbi"], loc["ndwi"],
                            loc["population"], lon, lat)]
+        dists = np.array([1e-9])
+    else:
+        # Convert to radians for Haversine
+        lon_rad = math.radians(lon)
+        lat_rad = math.radians(lat)
+        
+        all_dists = []
+        for r in rows:
+            r_lon_rad = math.radians(r[4])
+            r_lat_rad = math.radians(r[5])
+            dlat = r_lat_rad - lat_rad
+            dlon = r_lon_rad - lon_rad
+            a = math.sin(dlat/2)**2 + math.cos(lat_rad) * math.cos(r_lat_rad) * math.sin(dlon/2)**2
+            a = min(1.0, max(0.0, a))
+            d = 2 * math.asin(math.sqrt(a))
+            all_dists.append(d)
+            
+        # Sort by Haversine distance
+        sorted_indices = np.argsort(all_dists)
+        
+        # Drop self (distance 0) and take next 16
+        # If the query point itself is not in the database, the closest might not be 0 distance, 
+        # but db_utils is called for points IN the database.
+        # We find the one with distance < 1e-9 (self) and drop it
+        filtered_indices = [i for i in sorted_indices if all_dists[i] > 1e-9]
+        top_k_indices = filtered_indices[:K_NEIGHBOURS]
+        
+        if not top_k_indices:
+            top_k_indices = sorted_indices[:1] # Fallback
+            
+        neighbour_rows = [rows[i] for i in top_k_indices]
+        dists = np.array([all_dists[i] for i in top_k_indices])
 
     nb_ndvi = np.array([r[0] for r in neighbour_rows], dtype=float)
     nb_ndbi = np.array([r[1] for r in neighbour_rows], dtype=float)
     nb_ndwi = np.array([r[2] for r in neighbour_rows], dtype=float)
     nb_pop  = np.array([r[3] for r in neighbour_rows], dtype=float)
-    nb_lon  = np.array([r[4] for r in neighbour_rows], dtype=float)
-    nb_lat  = np.array([r[5] for r in neighbour_rows], dtype=float)
 
     # -- Step 2: Euclidean distances to neighbours (degrees) -------------
-    dists = np.sqrt((nb_lon - lon) ** 2 + (nb_lat - lat) ** 2)
+    # We already have Haversine distances in radians from Step 1!
     dists = np.where(dists < 1e-9, 1e-9, dists)  # avoid div-by-zero
 
     # -- Step 3: k=16 unweighted neighbourhood statistics ----------------
@@ -184,8 +222,9 @@ def _build_feature_row(loc, con):
     ndbi_nbhd16_std        = float(nb_ndbi.std())
 
     # -- Step 4: inverse-distance-weighted (wnbhd) means ----------------
-    inv_dists = 1.0 / dists
-    weights   = inv_dists / inv_dists.sum()
+    # IMPORTANT: populate_db.py uses (dists + 1e-9) in idists. We mimic it exactly.
+    idists = 1.0 / (dists + 1e-9)
+    weights = idists / idists.sum()
 
     ndbi_wnbhd_mean = float((nb_ndbi * weights).sum())
     ndvi_wnbhd_mean = float((nb_ndvi * weights).sum())
@@ -503,45 +542,27 @@ def get_explanation(location_id):
         loc = _row_to_loc_dict(row)
         X   = _build_feature_row(loc, con)
 
-    # -- Load SHAP explainer ---------------------------------------------
+    # -- Load (or build) SHAP explainer -----------------------------------
+    # _get_explainer() builds a fresh shap.TreeExplainer from the RF model;
+    # it never loads the broken numba-serialised pkl.
     explainer = _get_explainer()
 
-    if explainer is None:
-        error_msg = _CACHE.get(
-            "explainer_error",
-            "SHAP explainer could not be loaded (numba/version mismatch)."
-        )
-        return {
-            "location_id":    location_id,
-            "shap_available": False,
-            "error":          error_msg,
-            "from_cache":     False,
-        }
-
     # -- Compute SHAP values ---------------------------------------------
-    try:
-        shap_values = explainer.shap_values(X)
-        base_value  = float(explainer.expected_value)
-        sv_array    = np.array(shap_values[0]) if isinstance(shap_values, list) \
-                      else np.array(shap_values).flatten()
+    shap_values = explainer.shap_values(X)
+    base_value  = float(explainer.expected_value)
+    sv_array    = np.array(shap_values[0]) if isinstance(shap_values, list) \
+                  else np.array(shap_values).flatten()
 
-        # Top 10 contributors sorted by absolute SHAP value
-        contrib_series = pd.Series(sv_array, index=EXPECTED_FEATURES)
-        top = contrib_series.reindex(
-            contrib_series.abs().sort_values(ascending=False).index
-        ).head(10)
+    # Top 10 contributors sorted by absolute SHAP value
+    contrib_series = pd.Series(sv_array, index=EXPECTED_FEATURES)
+    top = contrib_series.reindex(
+        contrib_series.abs().sort_values(ascending=False).index
+    ).head(10)
 
-        top_contributors = [
-            {"feature": feat, "contribution": round(float(val), 4)}
-            for feat, val in top.items()
-        ]
-    except Exception as exc:
-        return {
-            "location_id":    location_id,
-            "shap_available": False,
-            "error":          f"SHAP computation failed: {exc}",
-            "from_cache":     False,
-        }
+    top_contributors = [
+        {"feature": feat, "contribution": round(float(val), 4)}
+        for feat, val in top.items()
+    ]
 
     now              = datetime.datetime.utcnow().isoformat(sep=" ", timespec="seconds")
     contributors_json = json.dumps(top_contributors)

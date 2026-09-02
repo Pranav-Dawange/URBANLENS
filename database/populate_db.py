@@ -307,6 +307,7 @@ def phase3_predict_and_insert(df, model, feat_cols):
         con.execute("PRAGMA journal_mode = WAL")    # faster concurrent writes
         con.execute("PRAGMA synchronous = NORMAL")  # safe but faster than FULL
 
+        t0 = datetime.datetime.utcnow()
         for chunk_idx in range(n_chunks):
             start = chunk_idx * CHUNK_SIZE
             end   = min(start + CHUNK_SIZE, n)
@@ -370,9 +371,11 @@ def phase3_predict_and_insert(df, model, feat_cols):
             del location_rows, prediction_rows, preds, chunk
             gc.collect()
 
+            elapsed = (datetime.datetime.utcnow() - t0).total_seconds()
             print(f"  [{_ts()}] Chunk {chunk_idx + 1}/{n_chunks}  "
                   f"rows {start:>7,} - {end - 1:>7,}  "
-                  f"[{end:,}/{n:,} inserted]")
+                  f"[{end:,}/{n:,} inserted]  "
+                  f"elapsed {elapsed:.0f}s")
 
     return all_preds
 

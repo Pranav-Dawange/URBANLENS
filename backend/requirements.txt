@@ -1,0 +1,29 @@
+# backend/requirements.txt
+# =========================
+# Python dependencies for the UrbanLensAI FastAPI backend.
+# Install with: pip install -r backend/requirements.txt
+#
+# Versions are pinned to those verified working in the development
+# environment (Python 3.10, Windows 11).
+
+# -- Web framework ---------------------------------------------------------
+fastapi==0.135.1          # FastAPI web framework (includes Starlette)
+uvicorn==0.41.0           # ASGI server for running FastAPI
+
+# -- Data validation -------------------------------------------------------
+pydantic==2.12.5          # Request/response schema validation (used by FastAPI)
+
+# -- ML / model inference --------------------------------------------------
+joblib==1.3.2             # Model deserialisation (joblib.load for .pkl files)
+scikit-learn==1.7.2       # RandomForestRegressor (must match training env closely)
+shap==0.49.1              # SHAP explainability for RF model (TreeExplainer)
+
+# -- Data manipulation -----------------------------------------------------
+pandas==2.3.3             # DataFrame construction for model.predict()
+numpy==1.26.4             # Numerical arrays (SHAP values, feature vectors)
+
+# -- HTTP client (for integration tests / health checks) ------------------
+requests==2.33.1          # Simple HTTP client for manual endpoint testing
+
+# -- Optional: async HTTP client (install if you add async external calls) --
+# httpx                   # Uncomment if async HTTP calls are added later
