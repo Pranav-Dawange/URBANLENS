@@ -57,5 +57,51 @@ def main():
     # 6. Test /hotspots (Cached)
     test_endpoint("GET /hotspots (Cached Call)", "GET", f"{BASE_URL}/hotspots")
 
+    # ------------------------------------------------------------------ #
+    # /chat  — 4 test cases (LLM latency expected: 3-15s each)
+    # Hottest known pixel: location_id=527480 at lon=73.9057908132034,
+    # lat=18.4136217781177 (predicted 48.30°C)
+    # ------------------------------------------------------------------ #
+    HOT_LON, HOT_LAT   = 73.9057908132034, 18.4136217781177   # 527480 — hottest pixel
+    COOL_LON, COOL_LAT = 73.7900, 18.5500                     # NW Pune, greener area
+
+    print("\n\n========== /chat TESTS (Ollama LLM — expect 3-15s each) ==========")
+
+    # Test A: Why is this area hot? (factual grounded question)
+    test_endpoint(
+        "POST /chat [A] Why is this area hot?",
+        "POST",
+        f"{BASE_URL}/chat",
+        json={"message": "Why is this area so hot?", "lon": HOT_LON, "lat": HOT_LAT},
+        timeout=30,
+    )
+
+    # Test B: Vegetation scenario (grounded reasoning about SHAP feature)
+    test_endpoint(
+        "POST /chat [B] What if we added more trees?",
+        "POST",
+        f"{BASE_URL}/chat",
+        json={"message": "What would happen if we added more trees here?", "lon": HOT_LON, "lat": HOT_LAT},
+        timeout=30,
+    )
+
+    # Test C: Cooler location contrast (general temperature + reason)
+    test_endpoint(
+        "POST /chat [C] What's the temperature here and why? (cooler area)",
+        "POST",
+        f"{BASE_URL}/chat",
+        json={"message": "What's the temperature here and why?", "lon": COOL_LON, "lat": COOL_LAT},
+        timeout=30,
+    )
+
+    # Test D: Off-topic edge case — should redirect without hallucinating
+    test_endpoint(
+        "POST /chat [D] Off-topic edge case",
+        "POST",
+        f"{BASE_URL}/chat",
+        json={"message": "What's the capital of France?", "lon": HOT_LON, "lat": HOT_LAT},
+        timeout=30,
+    )
+
 if __name__ == "__main__":
     main()

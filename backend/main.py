@@ -5,6 +5,8 @@ from pydantic import BaseModel
 import sys
 import os
 import time
+import httpx
+import json
 from cachetools import TTLCache
 
 # Ensure the root of the project is in the Python path
@@ -33,12 +35,36 @@ class SimulationRequest(BaseModel):
     location_id: int
     changes: dict
 
+class ChatRequest(BaseModel):
+    message: str
+    lon: float
+    lat: float
+
+# Ollama config
+OLLAMA_URL    = "http://127.0.0.1:11434/api/generate"
+OLLAMA_MODEL  = "llama3.2:3b"
+OLLAMA_TIMEOUT = 60  # seconds — generous for cold Ollama start; fallback still fires if exceeded
+
 @app.on_event("startup")
 async def startup_event():
     print("Starting up: Preloading model and explainer...")
-    # Trigger lazy loading of the model so the first request is fast
+    # Trigger lazy loading of the RF model so the first request is fast
     dbu._get_model()
     print("Model preloaded successfully.")
+
+    # Warm up Ollama: fire a minimal dummy prompt so llama3.2:3b is loaded
+    # into RAM before any real user request arrives. Without this, the first
+    # /chat call pays a ~18-25s cold-load penalty that blows the timeout.
+    print("Starting up: Warming up Ollama (loading llama3.2:3b into memory)...")
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            await client.post(
+                OLLAMA_URL,
+                json={"model": OLLAMA_MODEL, "prompt": "hi", "stream": False},
+            )
+        print("Ollama warmup complete.")
+    except Exception as exc:
+        print(f"[WARN] Ollama warmup failed (service may not be running): {exc}")
 
 @app.get("/")
 async def root():
@@ -129,3 +155,119 @@ async def get_hotspots():
     t_total = time.time() - t0
     print(f"[TIMING] /hotspots Total endpoint time: {t_total:.3f}s")
     return hotspots
+
+
+@app.post("/chat")
+async def chat(req: ChatRequest):
+    """
+    Accepts a natural-language question plus map coordinates.
+    1. Looks up the nearest pixel to (lon, lat).
+    2. Fetches the RF prediction + SHAP explanation for that pixel.
+    3. Builds a strictly-grounded prompt and calls Ollama llama3.2:3b.
+    4. Returns the LLM response + the structured data it was grounded on.
+
+    /api/generate is used instead of /api/chat because this is a single-turn
+    grounded-QA call: we construct one complete prompt string and want one
+    complete response.  There is no conversation state to maintain, so the
+    simpler generate endpoint is the correct choice.
+    """
+    t0 = time.time()
+
+    # ------------------------------------------------------------------ #
+    # 1. Spatial lookup
+    # ------------------------------------------------------------------ #
+    loc = dbu.get_nearest_location(req.lon, req.lat)
+    if loc is None:
+        raise HTTPException(status_code=404, detail="No location found near the given coordinates.")
+    location_id = loc["location_id"]
+
+    # ------------------------------------------------------------------ #
+    # 2. Fetch prediction and SHAP explanation in parallel-ish: prediction
+    #    first (cheap cache hit), then explanation.
+    # ------------------------------------------------------------------ #
+    try:
+        prediction  = dbu.get_prediction(location_id)
+        explanation = dbu.get_explanation(location_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+    predicted_lst = prediction.get("predicted_lst")
+    base_value    = explanation.get("base_value")
+    contributors  = explanation.get("top_contributors", [])
+
+    # ------------------------------------------------------------------ #
+    # 3. Build grounding payload (this is EXACTLY what the LLM receives)
+    # ------------------------------------------------------------------ #
+    grounded_data = {
+        "location_id":      location_id,
+        "coordinates":      {"lon": req.lon, "lat": req.lat},
+        "predicted_lst_c":  round(predicted_lst, 2),
+        "shap_base_value":  round(base_value, 2),
+        "top_contributors": contributors,
+    }
+
+    # ------------------------------------------------------------------ #
+    # 4. Strict grounding prompt — LLM must answer ONLY from grounded_data
+    # ------------------------------------------------------------------ #
+    contributors_text = "\n".join(
+        f"  - {c['feature']}: {'+' if c['contribution'] > 0 else ''}{c['contribution']:.4f}°C"
+        for c in contributors[:5]
+    )
+
+    prompt = f"""You are UrbanLensAI, an AI assistant for an urban heat island analysis tool for Pune, India.
+
+You have been given the following VERIFIED MODEL OUTPUT for a specific location. You MUST answer the user's question using ONLY this data. Do NOT invent additional facts, numbers, or claims not present in this data. If you cannot answer from the data alone, say so.
+
+--- VERIFIED MODEL DATA ---
+Location: ({req.lon:.6f}, {req.lat:.6f})
+Predicted Land Surface Temperature: {predicted_lst:.2f}°C
+SHAP base value (city average): {base_value:.2f}°C
+
+Top factors pushing LST above/below average:
+{contributors_text}
+(Positive = pushes temperature UP, Negative = pushes temperature DOWN)
+--- END OF MODEL DATA ---
+
+User question: {req.message}
+
+Answer concisely (2-4 sentences) using ONLY the data above. Do not add information not present in the data above."""
+
+    # ------------------------------------------------------------------ #
+    # 5. Call Ollama with timeout + graceful fallback
+    # ------------------------------------------------------------------ #
+    t_llm_start = time.time()
+    ollama_response_text = None
+    fallback_triggered   = False
+
+    try:
+        async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
+            resp = await client.post(
+                OLLAMA_URL,
+                json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False},
+            )
+            resp.raise_for_status()
+            ollama_response_text = resp.json().get("response", "").strip()
+    except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError) as exc:
+        fallback_triggered = True
+        print(f"[CHAT] Ollama unavailable: {exc}")
+    except Exception as exc:
+        fallback_triggered = True
+        print(f"[CHAT] Unexpected Ollama error: {exc}")
+
+    t_llm = time.time() - t_llm_start
+    t_total = time.time() - t0
+    print(f"[TIMING] /chat  LLM call: {t_llm:.3f}s | Total: {t_total:.3f}s | fallback={fallback_triggered}")
+
+    if fallback_triggered or not ollama_response_text:
+        response_text = (
+            "Natural language explanation unavailable — Ollama service not responding. "
+            f"Structured data: Predicted LST = {predicted_lst:.2f}°C (city avg {base_value:.2f}°C)."
+        )
+    else:
+        response_text = ollama_response_text
+
+    return {
+        "response":      response_text,
+        "grounded_data": grounded_data,
+        "location":      {"lon": req.lon, "lat": req.lat},
+    }
