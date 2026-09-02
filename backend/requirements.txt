@@ -14,6 +14,7 @@ tenacity==9.1.2           # Retry logic for populate_db.py network batch upserts
 # -- Web framework ---------------------------------------------------------
 fastapi==0.135.1          # FastAPI web framework (includes Starlette)
 uvicorn==0.41.0           # ASGI server for running FastAPI
+cachetools==5.3.3         # In-memory caching for endpoints
 
 # -- Data validation -------------------------------------------------------
 pydantic==2.12.5          # Request/response schema validation (used by FastAPI)

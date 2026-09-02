@@ -1,7 +1,7 @@
 """
 database/populate_db.py
 =======================
-Production database population script for UrbanLensAI — Supabase edition.
+Production database population script for UrbanLensAI - Supabase edition.
 
 Uploads the complete 555,939-row Pune benchmarked dataset to a Supabase
 (PostgreSQL) database, replacing the previous local SQLite approach.
@@ -107,7 +107,7 @@ CENTER_LAT    = 18.5204    # Pune PMC centroid (validated, MAE 0.9270)
 CENTER_LON    = 73.8567
 MODEL_VERSION = "urbanlens_rf_v1"
 
-# Rows per DB upsert batch — keep small enough for Supabase REST API limits
+# Rows per DB upsert batch - keep small enough for Supabase REST API limits
 # (~1 MB request body).  2,000 rows ≈ 200–400 KB JSON payload.
 BATCH_SIZE    = 2_000
 
@@ -153,9 +153,9 @@ def _upsert_batch(table: str, batch: list) -> None:
     Upsert a single batch into the named Supabase table.
 
     Uses INSERT ... ON CONFLICT DO UPDATE semantics (upsert), making this
-    idempotent — safe to re-run after a partial failure without duplicating rows.
+    idempotent - safe to re-run after a partial failure without duplicating rows.
 
-    Tenacity retries up to 5 times with exponential back-off (2 s → 30 s max)
+    Tenacity retries up to 5 times with exponential back-off (2 s -> 30 s max)
     on any exception (network error, HTTP 5xx, timeout).  A failed batch
     raises after all retries so the caller can log and decide whether to abort.
     """
@@ -165,7 +165,7 @@ def _upsert_batch(table: str, batch: list) -> None:
 
 
 # =============================================================================
-# Phase 1 — Load CSV and compute deterministic features
+# Phase 1 - Load CSV and compute deterministic features
 # =============================================================================
 def phase1_load_and_engineer(csv_path: str, sample_n: int = 0) -> pd.DataFrame:
     """
@@ -219,7 +219,7 @@ def phase1_load_and_engineer(csv_path: str, sample_n: int = 0) -> pd.DataFrame:
 
 
 # =============================================================================
-# Phase 2 — BallTree neighbourhood features
+# Phase 2 - BallTree neighbourhood features
 # =============================================================================
 def phase2_neighbourhood_features(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -227,7 +227,7 @@ def phase2_neighbourhood_features(df: pd.DataFrame) -> pd.DataFrame:
     metric, then compute k=16 spatial neighbourhood features for every row.
 
     This is identical to the SQLite version: the feature pipeline does not
-    change — only the storage destination changes in Phase 3.
+    change - only the storage destination changes in Phase 3.
     """
     n = len(df)
     print(f"\n[Phase 2] Computing spatial neighbourhood features on {n:,} rows...")
@@ -280,7 +280,7 @@ def phase2_neighbourhood_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # =============================================================================
-# Phase 3 — Chunked prediction + Supabase batch upsert
+# Phase 3 - Chunked prediction + Supabase batch upsert
 # =============================================================================
 def phase3_predict_and_upsert(df: pd.DataFrame, model, feat_cols: list) -> np.ndarray:
     """
@@ -299,9 +299,9 @@ def phase3_predict_and_upsert(df: pd.DataFrame, model, feat_cols: list) -> np.nd
 
     # Validate feature order before any upsert
     if list(df[feat_cols].columns) != feat_cols:
-        raise ValueError("Feature order mismatch — aborting before any upsert.")
+        raise ValueError("Feature order mismatch - aborting before any upsert.")
 
-    print(f"\n[Phase 3] Predicting + upserting {n:,} rows → Supabase")
+    print(f"\n[Phase 3] Predicting + upserting {n:,} rows -> Supabase")
     print(f"  Batch size : {BATCH_SIZE:,} rows / network call")
     print(f"  Batches    : {n_batches}")
     print(_DASH)
@@ -333,6 +333,7 @@ def phase3_predict_and_upsert(df: pd.DataFrame, model, feat_cols: list) -> np.nd
 
     rows_done = 0
     failed_batches = []
+    t_phase3_start = time.time()
 
     for batch_idx in range(n_batches):
         s = batch_idx * BATCH_SIZE
@@ -375,21 +376,25 @@ def phase3_predict_and_upsert(df: pd.DataFrame, model, feat_cols: list) -> np.nd
             _upsert_batch("predictions", pred_batch)
             elapsed = time.time() - t0
             rows_done += (e - s)
+            avg_batch_time = (time.time() - t_phase3_start) / (batch_idx + 1)
+            eta_seconds = avg_batch_time * (n_batches - (batch_idx + 1))
+            eta_str = str(datetime.timedelta(seconds=int(eta_seconds)))
             print(f"  [{datetime.datetime.now().strftime('%H:%M:%S')}] "
                   f"Batch {batch_idx+1:>4}/{n_batches} | "
                   f"rows {s:>7}-{e:<7} | "
                   f"{elapsed:>5.1f}s | "
-                  f"total: {rows_done:>7,} / {n:,}")
+                  f"total: {rows_done:>7,} / {n:,} | "
+                  f"ETA: {eta_str}")
         except Exception as exc:
             failed_batches.append((batch_idx, s, e, str(exc)))
             log.error(f"Batch {batch_idx+1} FAILED after retries: {exc}")
-            # Continue with remaining batches — don't abort the whole run
+            # Continue with remaining batches - don't abort the whole run
 
     if failed_batches:
         print(f"\n[WARN] {len(failed_batches)} batch(es) failed:")
         for bidx, s, e, msg in failed_batches:
             print(f"  Batch {bidx+1} (rows {s}-{e}): {msg}")
-        print("  Re-run the script — upsert is idempotent; already-inserted rows "
+        print("  Re-run the script - upsert is idempotent; already-inserted rows "
               "will be skipped cleanly.")
         return all_preds
 
@@ -398,7 +403,7 @@ def phase3_predict_and_upsert(df: pd.DataFrame, model, feat_cols: list) -> np.nd
 
 
 # =============================================================================
-# Phase 4 — Top-100 hotspots
+# Phase 4 - Top-100 hotspots
 # =============================================================================
 def phase4_hotspots(df: pd.DataFrame, all_preds: np.ndarray) -> None:
     """
@@ -436,9 +441,9 @@ def main():
 
     print(_SEP)
     if is_sample:
-        print(f"  UrbanLensAI — Supabase Populate (SAMPLE: {SAMPLE_N:,} rows)")
+        print(f"  UrbanLensAI - Supabase Populate (SAMPLE: {SAMPLE_N:,} rows)")
     else:
-        print( "  UrbanLensAI — Supabase Populate (FULL: 555,939 rows)")
+        print( "  UrbanLensAI - Supabase Populate (FULL: 555,939 rows)")
     print(f"  Target : {SUPABASE_URL}")
     print(_SEP)
 
