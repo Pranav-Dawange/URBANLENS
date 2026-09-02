@@ -163,15 +163,59 @@ async def chat(req: ChatRequest):
     Accepts a natural-language question plus map coordinates.
     1. Looks up the nearest pixel to (lon, lat).
     2. Fetches the RF prediction + SHAP explanation for that pixel.
-    3. Builds a strictly-grounded prompt and calls Ollama llama3.2:3b.
-    4. Returns the LLM response + the structured data it was grounded on.
+    3a. If the message implies a hypothetical change, runs simulate_scenario()
+        with a mapped change vector and injects the real numbers into the prompt.
+    3b. Otherwise uses SHAP-only grounding.
+    4. Calls Ollama llama3.2:3b and returns the grounded response.
 
-    /api/generate is used instead of /api/chat because this is a single-turn
-    grounded-QA call: we construct one complete prompt string and want one
-    complete response.  There is no conversation state to maintain, so the
-    simpler generate endpoint is the correct choice.
+    /api/generate is used (not /api/chat) because this is a single-turn
+    grounded-QA call — no conversation state needed.
     """
     t0 = time.time()
+
+    # ------------------------------------------------------------------ #
+    # Keyword → feature-change mapping
+    # Each entry: (keywords, change_dict, human_description)
+    # NDVI = vegetation index (0=bare, 1=dense green)
+    # NDBI = built-up index (positive = more urban surface)
+    # ------------------------------------------------------------------ #
+    HYPOTHETICAL_SCENARIOS = [
+        (
+            ["tree", "trees", "vegetation", "green", "plant", "plants", "forest", "park"],
+            {"NDVI": 0.3, "NDVI_nbhd16_mean": 0.15, "NDWI": 0.05},
+            "adding more vegetation/trees (NDVI +0.3)",
+        ),
+        (
+            ["building", "buildings", "concrete", "urban", "develop", "construction"],
+            {"NDBI": 0.2, "NDBI_nbhd16_mean": 0.1},
+            "increasing built-up surface (NDBI +0.2)",
+        ),
+        (
+            ["water", "lake", "pond", "wetland", "irrigat"],
+            {"NDWI": 0.2, "NDWI_nbhd16_mean": 0.1},
+            "adding water bodies (NDWI +0.2)",
+        ),
+        (
+            ["remove building", "demolish", "less concrete", "fewer building", "reduce urban"],
+            {"NDBI": -0.2, "NDBI_nbhd16_mean": -0.1},
+            "reducing built-up surface (NDBI -0.2)",
+        ),
+    ]
+
+    # Detect hypothetical intent: must contain a trigger phrase AND an
+    # implication of change ("what if", "add", "more", "increase", "reduce", etc.)
+    CHANGE_TRIGGERS = ["what if", "add", "more", "increase", "reduce", "remove",
+                       "plant", "build", "install", "grow", "replace", "would happen"]
+
+    msg_lower = req.message.lower()
+    is_hypothetical = any(t in msg_lower for t in CHANGE_TRIGGERS)
+
+    matched_scenario = None
+    if is_hypothetical:
+        for keywords, changes, description in HYPOTHETICAL_SCENARIOS:
+            if any(kw in msg_lower for kw in keywords):
+                matched_scenario = (changes, description)
+                break
 
     # ------------------------------------------------------------------ #
     # 1. Spatial lookup
@@ -182,8 +226,7 @@ async def chat(req: ChatRequest):
     location_id = loc["location_id"]
 
     # ------------------------------------------------------------------ #
-    # 2. Fetch prediction and SHAP explanation in parallel-ish: prediction
-    #    first (cheap cache hit), then explanation.
+    # 2. Fetch prediction + SHAP explanation
     # ------------------------------------------------------------------ #
     try:
         prediction  = dbu.get_prediction(location_id)
@@ -196,7 +239,34 @@ async def chat(req: ChatRequest):
     contributors  = explanation.get("top_contributors", [])
 
     # ------------------------------------------------------------------ #
-    # 3. Build grounding payload (this is EXACTLY what the LLM receives)
+    # 3a. Simulation path (hypothetical questions only)
+    # ------------------------------------------------------------------ #
+    sim_result = None
+    if matched_scenario is not None:
+        changes, scenario_description = matched_scenario
+        try:
+            # Build feature row using the existing loc dict already fetched
+            # Need the full raw location row to build features
+            loc_resp = (
+                dbu._supabase.table("locations")
+                .select("id, longitude, latitude, ndvi, ndbi, ndwi, elevation, slope, population, landcover, actual_lst")
+                .eq("id", location_id)
+                .limit(1)
+                .execute()
+            )
+            if loc_resp.data:
+                raw_loc = dbu._row_to_loc_dict(loc_resp.data[0])
+                base_feature_row = dbu._build_feature_row(raw_loc)
+                model, _ = dbu._get_model()
+                sim_result = sim.simulate_scenario(base_feature_row, changes, model)
+                sim_result["scenario_description"] = scenario_description
+                print(f"[CHAT] Simulation: {scenario_description} -> delta {sim_result['change_C']:+.2f}C")
+        except Exception as exc:
+            print(f"[CHAT] Simulation failed (falling back to SHAP-only): {exc}")
+            sim_result = None
+
+    # ------------------------------------------------------------------ #
+    # 3b. Build grounding payload
     # ------------------------------------------------------------------ #
     grounded_data = {
         "location_id":      location_id,
@@ -205,16 +275,48 @@ async def chat(req: ChatRequest):
         "shap_base_value":  round(base_value, 2),
         "top_contributors": contributors,
     }
+    if sim_result:
+        grounded_data["simulation"] = {
+            "scenario":        sim_result["scenario_description"],
+            "baseline_lst_c":  sim_result["baseline_LST_C"],
+            "simulated_lst_c": sim_result["simulated_LST_C"],
+            "change_c":        sim_result["change_C"],
+        }
 
     # ------------------------------------------------------------------ #
-    # 4. Strict grounding prompt — LLM must answer ONLY from grounded_data
+    # 4. Build strict grounding prompt
     # ------------------------------------------------------------------ #
     contributors_text = "\n".join(
         f"  - {c['feature']}: {'+' if c['contribution'] > 0 else ''}{c['contribution']:.4f}°C"
         for c in contributors[:5]
     )
 
-    prompt = f"""You are UrbanLensAI, an AI assistant for an urban heat island analysis tool for Pune, India.
+    if sim_result:
+        # Simulation-grounded prompt
+        prompt = f"""You are UrbanLensAI, an AI assistant for an urban heat island analysis tool for Pune, India.
+
+You have been given the following VERIFIED MODEL OUTPUT for a specific location. You MUST answer the user's question using ONLY this data. Do NOT invent additional facts, numbers, or claims not present in this data.
+
+--- VERIFIED MODEL DATA ---
+Location: ({req.lon:.6f}, {req.lat:.6f})
+Current Predicted Land Surface Temperature: {predicted_lst:.2f}°C
+City average (SHAP base): {base_value:.2f}°C
+
+Simulation result for scenario '{sim_result['scenario_description']}':
+  Baseline LST:   {sim_result['baseline_LST_C']:.2f}°C
+  Simulated LST:  {sim_result['simulated_LST_C']:.2f}°C
+  Temperature change: {sim_result['change_C']:+.2f}°C
+
+Top current SHAP contributors:
+{contributors_text}
+--- END OF MODEL DATA ---
+
+User question: {req.message}
+
+Answer concisely (2-4 sentences) using the simulation numbers above. State the exact predicted temperature change in degrees Celsius. Do not add information not present in the data above."""
+    else:
+        # SHAP-only prompt (non-hypothetical)
+        prompt = f"""You are UrbanLensAI, an AI assistant for an urban heat island analysis tool for Pune, India.
 
 You have been given the following VERIFIED MODEL OUTPUT for a specific location. You MUST answer the user's question using ONLY this data. Do NOT invent additional facts, numbers, or claims not present in this data. If you cannot answer from the data alone, say so.
 
@@ -256,13 +358,21 @@ Answer concisely (2-4 sentences) using ONLY the data above. Do not add informati
 
     t_llm = time.time() - t_llm_start
     t_total = time.time() - t0
-    print(f"[TIMING] /chat  LLM call: {t_llm:.3f}s | Total: {t_total:.3f}s | fallback={fallback_triggered}")
+    print(f"[TIMING] /chat  LLM call: {t_llm:.3f}s | Total: {t_total:.3f}s | "
+          f"hypothetical={matched_scenario is not None} | fallback={fallback_triggered}")
 
     if fallback_triggered or not ollama_response_text:
-        response_text = (
-            "Natural language explanation unavailable — Ollama service not responding. "
-            f"Structured data: Predicted LST = {predicted_lst:.2f}°C (city avg {base_value:.2f}°C)."
-        )
+        if sim_result:
+            response_text = (
+                f"Natural language unavailable. Simulation: {sim_result['scenario_description']} "
+                f"→ {sim_result['baseline_LST_C']:.2f}°C → {sim_result['simulated_LST_C']:.2f}°C "
+                f"(Δ{sim_result['change_C']:+.2f}°C)."
+            )
+        else:
+            response_text = (
+                "Natural language explanation unavailable — Ollama service not responding. "
+                f"Structured data: Predicted LST = {predicted_lst:.2f}°C (city avg {base_value:.2f}°C)."
+            )
     else:
         response_text = ollama_response_text
 
