@@ -41,9 +41,166 @@ class ChatRequest(BaseModel):
     lat: float
 
 # Ollama config
-OLLAMA_URL    = "http://127.0.0.1:11434/api/generate"
-OLLAMA_MODEL  = "llama3.2:3b"
-OLLAMA_TIMEOUT = 60  # seconds — generous for cold Ollama start; fallback still fires if exceeded
+# /api/generate is used only for the startup warmup (simple text ping).
+# The /chat agentic endpoint uses /api/chat (supports the "tools" parameter).
+OLLAMA_GENERATE_URL = "http://127.0.0.1:11434/api/generate"
+OLLAMA_CHAT_URL     = "http://127.0.0.1:11434/api/chat"
+OLLAMA_MODEL        = "llama3.2:3b"
+OLLAMA_TIMEOUT      = 90  # seconds — generous; each agent iteration can take ~15-20s
+
+# -----------------------------------------------------------------------
+# TOOL DEFINITIONS — four callable tools exposed to the LLM.
+# Schemas follow the OpenAI / Ollama function-calling format exactly.
+# location_id is always pre-resolved from coordinates before the agent loop,
+# so the model only needs to choose WHICH tools to call and with what args.
+# -----------------------------------------------------------------------
+URBANLENS_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_prediction",
+            "description": (
+                "Get the Random Forest model's predicted Land Surface Temperature (LST) "
+                "in degrees Celsius for a specific location in Pune. "
+                "Call this whenever the user asks about current temperature, heat level, "
+                "or wants a baseline LST at this location."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "location_id": {
+                        "type": "integer",
+                        "description": "The unique location identifier (already known from context).",
+                    }
+                },
+                "required": ["location_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_explanation",
+            "description": (
+                "Get the SHAP-based explanation of WHY a location has its predicted LST. "
+                "Returns the top contributing features (e.g. NDVI, NDBI, elevation) and "
+                "their positive/negative contributions in degrees Celsius. "
+                "Call this when the user asks WHY an area is hot/cool, or what factors "
+                "drive the temperature, or to explain the heat at a location."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "location_id": {
+                        "type": "integer",
+                        "description": "The unique location identifier (already known from context).",
+                    }
+                },
+                "required": ["location_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "simulate_scenario",
+            "description": (
+                "Run a what-if simulation: apply feature changes to this location and see "
+                "the predicted LST change. Use this when the user asks hypothetical questions "
+                "like 'what if we add trees', 'what if there's more concrete', 'what would "
+                "happen if we add water bodies', etc. "
+                "Returns baseline_LST_C, simulated_LST_C, and change_C (delta in Celsius)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "location_id": {
+                        "type": "integer",
+                        "description": "The unique location identifier (already known from context).",
+                    },
+                    "changes": {
+                        "type": "object",
+                        "description": (
+                            "Feature changes to simulate as delta values applied to the baseline. "
+                            "Supported keys: "
+                            "'NDVI' (vegetation index, range 0-1; increase = more trees/greenery), "
+                            "'NDBI' (built-up index, range -1 to 1; increase = more buildings/concrete), "
+                            "'NDWI' (water index, range -1 to 1; increase = more water bodies), "
+                            "'NDVI_nbhd16_mean' (neighbourhood vegetation mean), "
+                            "'NDBI_nbhd16_mean' (neighbourhood built-up mean), "
+                            "'NDWI_nbhd16_mean' (neighbourhood water mean). "
+                            "Example for adding trees: {'NDVI': 0.3, 'NDVI_nbhd16_mean': 0.15}"
+                        ),
+                        "additionalProperties": {"type": "number"},
+                    },
+                },
+                "required": ["location_id", "changes"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_hotspots",
+            "description": (
+                "Get the top-N hottest locations in Pune, ranked by predicted LST descending. "
+                "Call this when the user asks to compare the current location against the "
+                "hottest parts of the city, or wants to know where the urban heat islands are, "
+                "or asks questions like 'how does this compare to the hottest place in Pune'."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "n": {
+                        "type": "integer",
+                        "description": "Number of hotspot locations to return. Default 5, max 20.",
+                    }
+                },
+                "required": [],
+            },
+        },
+    },
+]
+
+# -----------------------------------------------------------------------
+# SYSTEM PROMPT TEMPLATE — injected before every agent conversation.
+# Rules are strict to enforce grounding (no hallucinated numbers) and
+# minimum-tool usage (don't call explanation if only temperature was asked).
+# -----------------------------------------------------------------------
+AGENT_SYSTEM_PROMPT_TEMPLATE = """\
+You are UrbanLensAI, an AI assistant for urban heat island analysis in Pune, India.
+You have access to tools that return VERIFIED real model data from a Random Forest model \
+trained on Pune satellite imagery.
+
+STRICT RULES you must follow every time:
+
+1. TOOL REQUIREMENT: For ANY question about temperature, heat, land surface, vegetation, \
+urban development, water bodies, or anything specific to THIS location — you MUST call \
+at least one tool before answering. NEVER answer location-specific questions from memory \
+or general knowledge. NEVER invent numbers, temperatures, or SHAP values.
+
+2. MINIMUM TOOLS: Use the MINIMUM set of tools needed to answer the specific question:
+   - "What is the temperature here?" → call get_prediction ONLY
+   - "Why is this area hot / what causes the heat?" → call get_prediction AND get_explanation
+   - "What if we add trees / more concrete / water?" → call simulate_scenario
+   - "How does this compare to the hottest place?" → call get_prediction AND get_hotspots
+   Do NOT call get_explanation if the user only asked for the temperature.
+   Do NOT call simulate_scenario unless the user asked a hypothetical question.
+
+3. GROUNDING: After tool calls, answer using ONLY numbers and facts from tool results. \
+If a tool result contains the temperature, quote it exactly. Do not add extra facts.
+
+4. OFF-TOPIC: If the question is NOT about urban heat, land surface temperature, Pune \
+geography, vegetation, buildings, or this location — politely decline and call NO tools.
+
+5. RESPONSE: Answer concisely (2-5 sentences). Quote key numbers from tool results.
+
+Current location context:
+  location_id : {location_id}
+  coordinates : lon={lon:.6f}, lat={lat:.6f} (Pune, India)
+  
+Use location_id={location_id} when calling any tool that requires a location_id.\
+"""
 
 @app.on_event("startup")
 async def startup_event():
@@ -59,7 +216,7 @@ async def startup_event():
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             await client.post(
-                OLLAMA_URL,
+                OLLAMA_GENERATE_URL,
                 json={"model": OLLAMA_MODEL, "prompt": "hi", "stream": False},
             )
         print("Ollama warmup complete.")
@@ -160,224 +317,236 @@ async def get_hotspots():
 @app.post("/chat")
 async def chat(req: ChatRequest):
     """
-    Accepts a natural-language question plus map coordinates.
-    1. Looks up the nearest pixel to (lon, lat).
-    2. Fetches the RF prediction + SHAP explanation for that pixel.
-    3a. If the message implies a hypothetical change, runs simulate_scenario()
-        with a mapped change vector and injects the real numbers into the prompt.
-    3b. Otherwise uses SHAP-only grounding.
-    4. Calls Ollama llama3.2:3b and returns the grounded response.
+    Genuine tool-calling agent endpoint.
 
-    /api/generate is used (not /api/chat) because this is a single-turn
-    grounded-QA call — no conversation state needed.
+    Architecture (agentic, not scripted):
+    1. Resolve coordinates → location_id via PostGIS KNN (only pre-step).
+       NO prediction/explanation data is pre-fetched before the LLM runs.
+    2. Build a conversation with a grounding system prompt + user message.
+    3. POST to Ollama /api/chat with URBANLENS_TOOLS definitions.
+    4. Agent loop (max MAX_AGENT_ITERATIONS = 4):
+       a. If the LLM response contains tool_calls:
+          - Execute each tool call against the real backend functions.
+          - Append assistant message + tool result messages to conversation.
+          - POST again to Ollama (next iteration).
+       b. If the LLM response has a text content and no tool_calls: done.
+    5. Return: final response text + tool_call_trace (full trace of every
+       tool called, with arguments and results) + agent_iterations count.
+
+    The LLM decides which tools to call — not keyword matching in Python.
     """
+    MAX_AGENT_ITERATIONS = 4
     t0 = time.time()
 
     # ------------------------------------------------------------------ #
-    # Keyword → feature-change mapping
-    # Each entry: (keywords, change_dict, human_description)
-    # NDVI = vegetation index (0=bare, 1=dense green)
-    # NDBI = built-up index (positive = more urban surface)
-    # ------------------------------------------------------------------ #
-    HYPOTHETICAL_SCENARIOS = [
-        (
-            ["tree", "trees", "vegetation", "green", "plant", "plants", "forest", "park"],
-            {"NDVI": 0.3, "NDVI_nbhd16_mean": 0.15, "NDWI": 0.05},
-            "adding more vegetation/trees (NDVI +0.3)",
-        ),
-        (
-            ["building", "buildings", "concrete", "urban", "develop", "construction"],
-            {"NDBI": 0.2, "NDBI_nbhd16_mean": 0.1},
-            "increasing built-up surface (NDBI +0.2)",
-        ),
-        (
-            ["water", "lake", "pond", "wetland", "irrigat"],
-            {"NDWI": 0.2, "NDWI_nbhd16_mean": 0.1},
-            "adding water bodies (NDWI +0.2)",
-        ),
-        (
-            ["remove building", "demolish", "less concrete", "fewer building", "reduce urban"],
-            {"NDBI": -0.2, "NDBI_nbhd16_mean": -0.1},
-            "reducing built-up surface (NDBI -0.2)",
-        ),
-    ]
-
-    # Detect hypothetical intent: must contain a trigger phrase AND an
-    # implication of change ("what if", "add", "more", "increase", "reduce", etc.)
-    CHANGE_TRIGGERS = ["what if", "add", "more", "increase", "reduce", "remove",
-                       "plant", "build", "install", "grow", "replace", "would happen"]
-
-    msg_lower = req.message.lower()
-    is_hypothetical = any(t in msg_lower for t in CHANGE_TRIGGERS)
-
-    matched_scenario = None
-    if is_hypothetical:
-        for keywords, changes, description in HYPOTHETICAL_SCENARIOS:
-            if any(kw in msg_lower for kw in keywords):
-                matched_scenario = (changes, description)
-                break
-
-    # ------------------------------------------------------------------ #
-    # 1. Spatial lookup
+    # Step 1: Spatial lookup — the ONLY pre-step before the agent loop.
+    # location_id is injected into the system prompt as context so the LLM
+    # can pass it to tools. NO prediction or explanation data is fetched here.
     # ------------------------------------------------------------------ #
     loc = dbu.get_nearest_location(req.lon, req.lat)
     if loc is None:
         raise HTTPException(status_code=404, detail="No location found near the given coordinates.")
     location_id = loc["location_id"]
+    print(f"[AGENT] Resolved location_id={location_id} from ({req.lon:.6f}, {req.lat:.6f})")
 
     # ------------------------------------------------------------------ #
-    # 2. Fetch prediction + SHAP explanation
+    # Step 2: Build initial conversation messages
     # ------------------------------------------------------------------ #
-    try:
-        prediction  = dbu.get_prediction(location_id)
-        explanation = dbu.get_explanation(location_id)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    system_prompt = AGENT_SYSTEM_PROMPT_TEMPLATE.format(
+        location_id=location_id,
+        lon=req.lon,
+        lat=req.lat,
+    )
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user",   "content": req.message},
+    ]
 
-    predicted_lst = prediction.get("predicted_lst")
-    base_value    = explanation.get("base_value")
-    contributors  = explanation.get("top_contributors", [])
+    # ------------------------------------------------------------------ #
+    # Step 3: Tool executor — dispatches LLM tool_calls to real functions.
+    # This is the ONLY place where prediction/explanation/simulation data
+    # is fetched — triggered by the LLM's own decision, not backend logic.
+    # ------------------------------------------------------------------ #
+    def execute_tool(tool_name: str, tool_args: dict) -> dict:
+        """
+        Dispatch a tool call to the appropriate backend function.
+        Returns a dict result that will be serialised to JSON and sent
+        back to the LLM as a 'tool' role message.
+        """
+        if tool_name == "get_prediction":
+            loc_id = int(tool_args["location_id"])
+            return dbu.get_prediction(loc_id)
 
-    # ------------------------------------------------------------------ #
-    # 3a. Simulation path (hypothetical questions only)
-    # ------------------------------------------------------------------ #
-    sim_result = None
-    if matched_scenario is not None:
-        changes, scenario_description = matched_scenario
-        try:
-            # Build feature row using the existing loc dict already fetched
-            # Need the full raw location row to build features
+        elif tool_name == "get_explanation":
+            loc_id = int(tool_args["location_id"])
+            return dbu.get_explanation(loc_id)
+
+        elif tool_name == "simulate_scenario":
+            loc_id  = int(tool_args["location_id"])
+            changes = tool_args.get("changes", {})
+            # Ensure all change values are floats
+            changes = {k: float(v) for k, v in changes.items()}
+
+            # Fetch the full raw location row to build feature vector
             loc_resp = (
                 dbu._supabase.table("locations")
-                .select("id, longitude, latitude, ndvi, ndbi, ndwi, elevation, slope, population, landcover, actual_lst")
-                .eq("id", location_id)
+                .select(
+                    "id, longitude, latitude, ndvi, ndbi, ndwi, "
+                    "elevation, slope, population, landcover, actual_lst"
+                )
+                .eq("id", loc_id)
                 .limit(1)
                 .execute()
             )
-            if loc_resp.data:
-                raw_loc = dbu._row_to_loc_dict(loc_resp.data[0])
-                base_feature_row = dbu._build_feature_row(raw_loc)
-                model, _ = dbu._get_model()
-                sim_result = sim.simulate_scenario(base_feature_row, changes, model)
-                sim_result["scenario_description"] = scenario_description
-                print(f"[CHAT] Simulation: {scenario_description} -> delta {sim_result['change_C']:+.2f}C")
-        except Exception as exc:
-            print(f"[CHAT] Simulation failed (falling back to SHAP-only): {exc}")
-            sim_result = None
+            if not loc_resp.data:
+                return {"error": f"location_id={loc_id} not found"}
+
+            raw_loc          = dbu._row_to_loc_dict(loc_resp.data[0])
+            base_feature_row = dbu._build_feature_row(raw_loc)
+            model, _         = dbu._get_model()
+            result           = sim.simulate_scenario(base_feature_row, changes, model)
+
+            # Persist simulation to the database
+            dbu.log_simulation(loc_id, changes, result)
+            return result
+
+        elif tool_name == "get_hotspots":
+            n = int(tool_args.get("n", 5))
+            n = max(1, min(n, 20))  # clamp to [1, 20]
+            return {"hotspots": dbu.get_hotspots(n)}
+
+        else:
+            return {"error": f"Unknown tool: {tool_name}"}
 
     # ------------------------------------------------------------------ #
-    # 3b. Build grounding payload
+    # Step 4: Agent loop — POST /api/chat → check tool_calls → execute →
+    # feed results back → repeat until final text or max iterations reached.
     # ------------------------------------------------------------------ #
-    grounded_data = {
-        "location_id":      location_id,
-        "coordinates":      {"lon": req.lon, "lat": req.lat},
-        "predicted_lst_c":  round(predicted_lst, 2),
-        "shap_base_value":  round(base_value, 2),
-        "top_contributors": contributors,
-    }
-    if sim_result:
-        grounded_data["simulation"] = {
-            "scenario":        sim_result["scenario_description"],
-            "baseline_lst_c":  sim_result["baseline_LST_C"],
-            "simulated_lst_c": sim_result["simulated_LST_C"],
-            "change_c":        sim_result["change_C"],
-        }
-
-    # ------------------------------------------------------------------ #
-    # 4. Build strict grounding prompt
-    # ------------------------------------------------------------------ #
-    contributors_text = "\n".join(
-        f"  - {c['feature']}: {'+' if c['contribution'] > 0 else ''}{c['contribution']:.4f}°C"
-        for c in contributors[:5]
-    )
-
-    if sim_result:
-        # Simulation-grounded prompt
-        prompt = f"""You are UrbanLensAI, an AI assistant for an urban heat island analysis tool for Pune, India.
-
-You have been given the following VERIFIED MODEL OUTPUT for a specific location. You MUST answer the user's question using ONLY this data. Do NOT invent additional facts, numbers, or claims not present in this data.
-
---- VERIFIED MODEL DATA ---
-Location: ({req.lon:.6f}, {req.lat:.6f})
-Current Predicted Land Surface Temperature: {predicted_lst:.2f}°C
-City average (SHAP base): {base_value:.2f}°C
-
-Simulation result for scenario '{sim_result['scenario_description']}':
-  Baseline LST:   {sim_result['baseline_LST_C']:.2f}°C
-  Simulated LST:  {sim_result['simulated_LST_C']:.2f}°C
-  Temperature change: {sim_result['change_C']:+.2f}°C
-
-Top current SHAP contributors:
-{contributors_text}
---- END OF MODEL DATA ---
-
-User question: {req.message}
-
-Answer concisely (2-4 sentences) using the simulation numbers above. State the exact predicted temperature change in degrees Celsius. Do not add information not present in the data above."""
-    else:
-        # SHAP-only prompt (non-hypothetical)
-        prompt = f"""You are UrbanLensAI, an AI assistant for an urban heat island analysis tool for Pune, India.
-
-You have been given the following VERIFIED MODEL OUTPUT for a specific location. You MUST answer the user's question using ONLY this data. Do NOT invent additional facts, numbers, or claims not present in this data. If you cannot answer from the data alone, say so.
-
---- VERIFIED MODEL DATA ---
-Location: ({req.lon:.6f}, {req.lat:.6f})
-Predicted Land Surface Temperature: {predicted_lst:.2f}°C
-SHAP base value (city average): {base_value:.2f}°C
-
-Top factors pushing LST above/below average:
-{contributors_text}
-(Positive = pushes temperature UP, Negative = pushes temperature DOWN)
---- END OF MODEL DATA ---
-
-User question: {req.message}
-
-Answer concisely (2-4 sentences) using ONLY the data above. Do not add information not present in the data above."""
-
-    # ------------------------------------------------------------------ #
-    # 5. Call Ollama with timeout + graceful fallback
-    # ------------------------------------------------------------------ #
-    t_llm_start = time.time()
-    ollama_response_text = None
-    fallback_triggered   = False
+    tool_call_trace: list[dict] = []   # full record of every tool invocation
+    final_response_text: str    = ""
+    fallback_triggered: bool    = False
+    iterations_used: int        = 0
 
     try:
         async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
-            resp = await client.post(
-                OLLAMA_URL,
-                json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False},
-            )
-            resp.raise_for_status()
-            ollama_response_text = resp.json().get("response", "").strip()
+            for iteration in range(1, MAX_AGENT_ITERATIONS + 1):
+                iterations_used = iteration
+                t_iter_start    = time.time()
+
+                print(f"[AGENT] Iteration {iteration}/{MAX_AGENT_ITERATIONS} — "
+                      f"sending {len(messages)} messages to Ollama")
+
+                ollama_resp = await client.post(
+                    OLLAMA_CHAT_URL,
+                    json={
+                        "model":   OLLAMA_MODEL,
+                        "messages": messages,
+                        "tools":    URBANLENS_TOOLS,
+                        "stream":   False,
+                    },
+                )
+                ollama_resp.raise_for_status()
+                resp_body   = ollama_resp.json()
+                asst_msg    = resp_body.get("message", {})
+                tool_calls  = asst_msg.get("tool_calls") or []
+                asst_content = (asst_msg.get("content") or "").strip()
+
+                t_iter = time.time() - t_iter_start
+                print(f"[AGENT] Iteration {iteration} done in {t_iter:.2f}s. "
+                      f"tool_calls={len(tool_calls)}, content_len={len(asst_content)}")
+
+                # ---- No tool calls → LLM produced final text answer ----
+                if not tool_calls:
+                    final_response_text = asst_content
+                    print(f"[AGENT] Final text answer received (iteration {iteration}).")
+                    break
+
+                # ---- Execute tool calls and build follow-up messages ----
+                # Append the assistant's tool-call message to conversation
+                messages.append({"role": "assistant", "content": asst_content,
+                                  "tool_calls": tool_calls})
+
+                for tc in tool_calls:
+                    fn        = tc.get("function", {})
+                    tool_name = fn.get("name", "")
+                    tool_args = fn.get("arguments") or {}
+
+                    # arguments may arrive as a JSON string in some Ollama builds
+                    if isinstance(tool_args, str):
+                        try:
+                            tool_args = json.loads(tool_args)
+                        except json.JSONDecodeError:
+                            tool_args = {}
+
+                    print(f"[AGENT]   -> Calling tool '{tool_name}' "
+                          f"with args: {json.dumps(tool_args)}")
+                    t_tool_start = time.time()
+
+                    try:
+                        tool_result = execute_tool(tool_name, tool_args)
+                    except Exception as exc:
+                        tool_result = {"error": str(exc)}
+                        print(f"[AGENT]   [FAIL] Tool '{tool_name}' raised: {exc}")
+
+                    t_tool = time.time() - t_tool_start
+                    print(f"[AGENT]   [PASS] Tool '{tool_name}' returned in {t_tool:.2f}s")
+
+                    # Record in trace (before truncating result for message)
+                    tool_call_trace.append({
+                        "step":       len(tool_call_trace) + 1,
+                        "iteration":  iteration,
+                        "tool":       tool_name,
+                        "args":       tool_args,
+                        "result":     tool_result,
+                        "latency_s":  round(t_tool, 3),
+                    })
+
+                    # Feed result back to Ollama as a 'tool' role message
+                    messages.append({
+                        "role":    "tool",
+                        "content": json.dumps(tool_result, default=str),
+                    })
+
+                # If we've exhausted max iterations, stop
+                if iteration == MAX_AGENT_ITERATIONS:
+                    print(f"[AGENT] Reached MAX_AGENT_ITERATIONS={MAX_AGENT_ITERATIONS}. "
+                          "Stopping loop and returning last content.")
+                    final_response_text = asst_content or (
+                        "Agent reached maximum iterations without a final text answer."
+                    )
+
     except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError) as exc:
         fallback_triggered = True
-        print(f"[CHAT] Ollama unavailable: {exc}")
+        print(f"[AGENT] Ollama unavailable: {exc}")
     except Exception as exc:
         fallback_triggered = True
-        print(f"[CHAT] Unexpected Ollama error: {exc}")
+        print(f"[AGENT] Unexpected error in agent loop: {exc}")
+        import traceback; traceback.print_exc()
 
-    t_llm = time.time() - t_llm_start
+    # ------------------------------------------------------------------ #
+    # Step 5: Fallback if Ollama was unreachable
+    # ------------------------------------------------------------------ #
+    if fallback_triggered or not final_response_text:
+        final_response_text = (
+            "UrbanLensAI agent unavailable — Ollama service not responding. "
+            "Please ensure Ollama is running with llama3.2:3b loaded."
+        )
+
     t_total = time.time() - t0
-    print(f"[TIMING] /chat  LLM call: {t_llm:.3f}s | Total: {t_total:.3f}s | "
-          f"hypothetical={matched_scenario is not None} | fallback={fallback_triggered}")
+    tools_called = [t["tool"] for t in tool_call_trace]
+    print(
+        f"[AGENT] Complete. total={t_total:.2f}s | iterations={iterations_used} | "
+        f"tools_called={tools_called} | fallback={fallback_triggered}"
+    )
 
-    if fallback_triggered or not ollama_response_text:
-        if sim_result:
-            response_text = (
-                f"Natural language unavailable. Simulation: {sim_result['scenario_description']} "
-                f"→ {sim_result['baseline_LST_C']:.2f}°C → {sim_result['simulated_LST_C']:.2f}°C "
-                f"(Δ{sim_result['change_C']:+.2f}°C)."
-            )
-        else:
-            response_text = (
-                "Natural language explanation unavailable — Ollama service not responding. "
-                f"Structured data: Predicted LST = {predicted_lst:.2f}°C (city avg {base_value:.2f}°C)."
-            )
-    else:
-        response_text = ollama_response_text
-
+    # ------------------------------------------------------------------ #
+    # Step 6: Return final answer + full tool_call_trace for the demo
+    # ------------------------------------------------------------------ #
     return {
-        "response":      response_text,
-        "grounded_data": grounded_data,
-        "location":      {"lon": req.lon, "lat": req.lat},
+        "response":         final_response_text,
+        "tool_call_trace":  tool_call_trace,
+        "agent_iterations": iterations_used,
+        "tools_called":     tools_called,
+        "location":         {"lon": req.lon, "lat": req.lat, "location_id": location_id},
+        "total_latency_s":  round(t_total, 3),
     }
