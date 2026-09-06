@@ -20,6 +20,11 @@ import models.simulation_module as sim
 # since they don't change between frequent concurrent requests.
 hotspots_cache = TTLCache(maxsize=1, ttl=300)
 
+# Cache for ward summaries: max 1 item, TTL 3600 seconds (1 hour).
+# Ward summaries are recomputed only when build_ward_summary.py is re-run
+# (not on every request), so a long TTL is appropriate.
+wards_cache = TTLCache(maxsize=1, ttl=3600)
+
 app = FastAPI(title="UrbanLensAI Backend")
 
 # Allow CORS for easy frontend integration
@@ -312,6 +317,111 @@ async def get_hotspots():
     t_total = time.time() - t0
     print(f"[TIMING] /hotspots Total endpoint time: {t_total:.3f}s")
     return hotspots
+
+
+# -----------------------------------------------------------------------
+# PLANNER VIEW ENDPOINTS
+# These endpoints expose the ward-level heat-vulnerability summaries for
+# government and planning users.  They are read-only and additive — they
+# do not affect any existing endpoint behaviour.
+#
+# Data source: ward_summary Supabase table, populated by running:
+#   python database/build_ward_summary.py
+#
+# Priority score methodology: docs/ward_methodology.md
+# -----------------------------------------------------------------------
+
+@app.get("/wards")
+async def get_wards():
+    """
+    Return all PMC administrative wards sorted by environmental
+    heat-vulnerability priority score (descending).
+
+    Each ward entry includes:
+    - ward_id, ward_name — PMC administrative ward identifier and name
+    - mean_predicted_lst — mean RF-predicted Land Surface Temperature (°C)
+    - max_predicted_lst  — highest predicted LST pixel in the ward (°C)
+    - mean_ndvi          — mean vegetation index (higher = greener)
+    - mean_ndbi          — mean built-up index (higher = more built-up)
+    - mean_population    — mean WorldPop population density
+    - pixel_count        — number of 30m pixels in this ward (transparency)
+    - priority_score     — environmental heat-vulnerability score ∈ [0,1]
+    - low_confidence     — TRUE if pixel_count < 50 (interpret with caution)
+    - computed_at        — timestamp of last summary computation
+
+    Priority score formula:
+        0.40 × norm(mean_predicted_lst)
+      + 0.35 × norm(1 − mean_ndvi)       [vegetation deficit]
+      + 0.25 × norm(mean_population)
+
+    This score reflects ONLY heat, vegetation, and population exposure.
+    It does NOT incorporate roads, infrastructure, or development data.
+
+    Results are cached for 1 hour (TTL) to avoid redundant Supabase queries.
+    Call GET /wards to force a refresh after running build_ward_summary.py.
+    """
+    t0 = time.time()
+    if "wards" in wards_cache:
+        print(f"[TIMING] /wards CACHE HIT. Time: {time.time()-t0:.5f}s")
+        return wards_cache["wards"]
+
+    print("[TIMING] /wards CACHE MISS. Querying Supabase...")
+    t_db = time.time()
+    wards = dbu.get_all_wards()
+    print(f"[TIMING] /wards DB call: {time.time()-t_db:.3f}s | {len(wards)} wards")
+
+    if not wards:
+        # Table not yet populated — return a clear, actionable error
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Ward summary data not yet available. "
+                "Run: python database/build_ward_summary.py"
+            ),
+        )
+
+    wards_cache["wards"] = wards
+    print(f"[TIMING] /wards Total: {time.time()-t0:.3f}s")
+    return wards
+
+
+@app.get("/wards/{ward_id}")
+async def get_ward(ward_id: str):
+    """
+    Return the heat-vulnerability summary for a single PMC administrative ward.
+
+    Parameters
+    ----------
+    ward_id : str
+        Slug identifier for the ward, e.g. 'admin-ward-01-aundh'.
+        Obtain valid ward_ids from GET /wards.
+
+    Returns the same fields as each entry in GET /wards.
+
+    Raises 404 if the ward_id is not found in the ward_summary table.
+    Raises 503 if the ward_summary table has not been populated yet.
+    """
+    try:
+        ward = dbu.get_ward_by_id(ward_id)
+        return ward
+    except ValueError as e:
+        msg = str(e)
+        if "not found" in msg:
+            raise HTTPException(status_code=404, detail=msg)
+        raise HTTPException(status_code=503, detail=msg)
+
+
+@app.post("/wards/cache/invalidate")
+async def invalidate_wards_cache():
+    """
+    Invalidate the in-memory ward summary cache.
+
+    Call this after running build_ward_summary.py so the next GET /wards
+    request fetches fresh data from Supabase without waiting for the
+    1-hour TTL to expire.
+    """
+    wards_cache.clear()
+    return {"message": "Ward summary cache invalidated. Next GET /wards will fetch fresh data."}
 
 
 @app.post("/chat")

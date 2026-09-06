@@ -761,3 +761,125 @@ def log_simulation(
         "change_c":      change_c,
         "created_at":    now,
     }
+
+
+# =============================================================
+# PUBLIC FUNCTION 6: get_all_wards
+# =============================================================
+def get_all_wards() -> list[dict]:
+    """
+    Return all PMC administrative wards sorted by environmental
+    heat-vulnerability priority score (descending).
+
+    This function powers the Planner View feature, enabling government
+    and planning users to identify which wards most urgently need
+    green-infrastructure investment based on heat, vegetation, and
+    population data.
+
+    Ward data is read from the ``ward_summary`` table, which is populated
+    by ``database/build_ward_summary.py`` (run once, or on demand).
+
+    Priority score formula (documented in docs/ward_methodology.md):
+        priority_score = 0.40 * norm(mean_predicted_lst)
+                       + 0.35 * norm(1 - mean_ndvi)
+                       + 0.25 * norm(mean_population)
+        where norm() = min-max normalisation across all wards.
+
+    Returns
+    -------
+    list of dict
+        Each dict contains:
+        ward_id, ward_name,
+        mean_predicted_lst, max_predicted_lst,
+        mean_ndvi, mean_ndbi, mean_population,
+        pixel_count, priority_score, low_confidence, computed_at.
+        Sorted by priority_score descending (rank 1 = highest priority).
+
+    Notes
+    -----
+    Returns an empty list if the ward_summary table has not been populated.
+    This is intentional — callers should surface a "data not yet computed"
+    message rather than erroring.
+    """
+    resp = (
+        _supabase.table("ward_summary")
+        .select(
+            "ward_id, ward_name, mean_predicted_lst, max_predicted_lst, "
+            "mean_ndvi, mean_ndbi, mean_population, "
+            "pixel_count, priority_score, low_confidence, computed_at"
+        )
+        .order("priority_score", desc=True)
+        .execute()
+    )
+    rows = resp.data or []
+    return [
+        {
+            "ward_id":           r.get("ward_id"),
+            "ward_name":         r.get("ward_name"),
+            "mean_predicted_lst": r.get("mean_predicted_lst"),
+            "max_predicted_lst":  r.get("max_predicted_lst"),
+            "mean_ndvi":          r.get("mean_ndvi"),
+            "mean_ndbi":          r.get("mean_ndbi"),
+            "mean_population":    r.get("mean_population"),
+            "pixel_count":        r.get("pixel_count"),
+            "priority_score":     r.get("priority_score"),
+            "low_confidence":     r.get("low_confidence"),
+            "computed_at":        r.get("computed_at"),
+        }
+        for r in rows
+    ]
+
+
+# =============================================================
+# PUBLIC FUNCTION 7: get_ward_by_id
+# =============================================================
+def get_ward_by_id(ward_id: str) -> dict:
+    """
+    Return the ward summary for a single PMC administrative ward.
+
+    Parameters
+    ----------
+    ward_id : str
+        The slug identifier for the ward (e.g. 'admin-ward-01-aundh').
+        Matches the ``ward_id`` column in the ward_summary table.
+
+    Returns
+    -------
+    dict
+        All aggregate fields for the ward (same keys as get_all_wards()).
+
+    Raises
+    ------
+    ValueError
+        If no ward with the given ward_id exists in the ward_summary table.
+    """
+    resp = (
+        _supabase.table("ward_summary")
+        .select(
+            "ward_id, ward_name, mean_predicted_lst, max_predicted_lst, "
+            "mean_ndvi, mean_ndbi, mean_population, "
+            "pixel_count, priority_score, low_confidence, computed_at"
+        )
+        .eq("ward_id", ward_id)
+        .limit(1)
+        .execute()
+    )
+    if not resp.data:
+        raise ValueError(
+            f"Ward '{ward_id}' not found in ward_summary. "
+            "Ensure build_ward_summary.py has been run to populate the table."
+        )
+    r = resp.data[0]
+    return {
+        "ward_id":            r.get("ward_id"),
+        "ward_name":          r.get("ward_name"),
+        "mean_predicted_lst": r.get("mean_predicted_lst"),
+        "max_predicted_lst":  r.get("max_predicted_lst"),
+        "mean_ndvi":          r.get("mean_ndvi"),
+        "mean_ndbi":          r.get("mean_ndbi"),
+        "mean_population":    r.get("mean_population"),
+        "pixel_count":        r.get("pixel_count"),
+        "priority_score":     r.get("priority_score"),
+        "low_confidence":     r.get("low_confidence"),
+        "computed_at":        r.get("computed_at"),
+    }
