@@ -117,6 +117,9 @@ Specifically, the `priority_score` does **NOT** account for:
 - Healthcare facility proximity
 - Historical land use change
 
+### Spatial Coverage Limitation
+Ward-level aggregation covers **~53% of the study area** (293,806 out of 555,939 modeled pixels). The remaining ~47% of pixels fall outside the official 15 PMC administrative ward polygons provided by DataMeet. The overarching dataset uses a rectangular bounding box around Pune which inherently includes surrounding non-PMC peripheral regions (like PCMC limits, cantonment areas, and rural fringes) that are not covered by PMC ward boundaries. These unassigned pixels are excluded from the ward-level summary calculations, but remain fully available for point-level and hotspot analysis via the `/predict` and `/hotspots` endpoints.
+
 **Interpretation:** The score should be used as a **first-pass screening tool** to identify wards where heat, low vegetation, and population exposure converge. It is not a comprehensive urban development or social vulnerability index. Planners should complement this score with ground-truth surveys and additional socioeconomic data before making investment decisions.
 
 Additionally, the PMC administrative ward boundaries in the DataMeet GeoJSON reflect the ward delineation at the time the dataset was published. Ward boundaries are occasionally revised by PMC; users should verify against the current PMC ward map for the latest boundaries.
