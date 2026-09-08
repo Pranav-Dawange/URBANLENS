@@ -268,9 +268,18 @@ def build_ward_summary(dry_run: bool = False) -> pd.DataFrame:
             mean_ndbi         =("ndbi",           "mean"),
             mean_population   =("population",     "mean"),
             pixel_count       =("location_id",    "count"),
+            # Ward centroid: mean lat/lon of all pixels within the ward.
+            # Used by GET /wards/live-temperature to query Open-Meteo at the
+            # correct geographic location for each ward.
+            centroid_lat      =("latitude",       "mean"),
+            centroid_lon      =("longitude",      "mean"),
         )
         .reset_index()
     )
+
+    # Round centroids to 6 decimal places (~0.1 m precision — more than enough)
+    agg["centroid_lat"] = agg["centroid_lat"].round(6)
+    agg["centroid_lon"] = agg["centroid_lon"].round(6)
 
     # Compute priority score components (min-max normalised)
     agg["_norm_lst"] = _minmax_norm(agg["mean_predicted_lst"])

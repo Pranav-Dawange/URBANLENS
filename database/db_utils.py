@@ -42,8 +42,10 @@ import json
 import math
 import os
 import datetime
+import time
 import warnings
 
+import httpx
 import joblib
 import numpy as np
 import pandas as pd
@@ -883,3 +885,328 @@ def get_ward_by_id(ward_id: str) -> dict:
         "low_confidence":     r.get("low_confidence"),
         "computed_at":        r.get("computed_at"),
     }
+
+
+# =============================================================
+# WARD CENTROID CACHE — computed once from GeoJSON at first call
+# =============================================================
+# Centroids are derived from each ward polygon's geometric centroid
+# (via Shapely .centroid on the GeoJSON geometry).  This requires no
+# database schema change — the GeoJSON is already committed locally.
+#
+# _WARD_CENTROIDS: dict[ward_id → {"lat": float, "lon": float}]
+# Populated lazily on first call to get_all_wards_with_live_temp().
+
+_WARD_CENTROIDS: dict = {}
+_WARD_CENTROIDS_LOADED: bool = False
+
+_GEOJSON_PATH = os.path.join(_ROOT, "data", "pune-admin-wards.geojson")
+
+
+def _load_ward_centroids() -> dict:
+    """
+    Load and cache ward centroids from the local GeoJSON file.
+
+    Returns
+    -------
+    dict[str, dict]
+        Maps ward_id (slug) → {"lat": float, "lon": float, "ward_name": str}
+        where the centroid is the Shapely geometric centroid of each ward
+        polygon.  Returns an empty dict on failure (live temperatures will
+        then be None for all wards — graceful degradation).
+    """
+    global _WARD_CENTROIDS, _WARD_CENTROIDS_LOADED
+    if _WARD_CENTROIDS_LOADED:
+        return _WARD_CENTROIDS
+
+    import re
+    import json as _json
+
+    try:
+        from shapely.geometry import shape
+
+        if not os.path.isfile(_GEOJSON_PATH):
+            print(
+                f"[WARN] Ward GeoJSON not found at {_GEOJSON_PATH}. "
+                "Live temperatures will not be available."
+            )
+            _WARD_CENTROIDS_LOADED = True
+            return _WARD_CENTROIDS
+
+        with open(_GEOJSON_PATH, "r", encoding="utf-8") as f:
+            geojson = _json.load(f)
+
+        for feat in geojson.get("features", []):
+            name = feat.get("properties", {}).get("name", "")
+            if not name:
+                continue
+            # Replicate the same slug logic used in build_ward_summary.py
+            slug = name.lower()
+            slug = re.sub(r"[^a-z0-9]+", "-", slug).strip("-")
+
+            geom = shape(feat["geometry"])
+            c    = geom.centroid
+            _WARD_CENTROIDS[slug] = {
+                "lat":       round(c.y, 6),
+                "lon":       round(c.x, 6),
+                "ward_name": name,
+            }
+
+        print(
+            f"[INFO] Ward centroids loaded from GeoJSON: "
+            f"{len(_WARD_CENTROIDS)} wards."
+        )
+
+    except ImportError:
+        print(
+            "[WARN] shapely not installed — ward centroids unavailable. "
+            "Run: pip install shapely"
+        )
+    except Exception as exc:
+        print(f"[WARN] Could not load ward centroids from GeoJSON: {exc}")
+
+    _WARD_CENTROIDS_LOADED = True
+    return _WARD_CENTROIDS
+
+
+# =============================================================
+# LIVE TEMPERATURE CACHE — in-memory TTL dict, 10-minute expiry
+# =============================================================
+# Structure: { ward_id: (temperature_c: float | None, expires_at: datetime) }
+# Using a plain dict rather than cachetools.TTLCache so db_utils.py stays
+# self-contained with no new dependencies (mirrors the existing _CACHE pattern).
+
+LIVE_TEMP_CACHE_TTL_SECONDS: int = 600   # 10 minutes
+_LIVE_TEMP_CACHE: dict = {}              # ward_id → (temp | None, expires_at)
+
+
+# =============================================================
+# PUBLIC FUNCTION 8: get_live_temperature
+# =============================================================
+def get_live_temperature(lat: float, lon: float) -> float | None:
+    """
+    Fetch the current 2m air temperature (°C) from the Open-Meteo free API.
+
+    IMPORTANT — This is LIVE AIR TEMPERATURE from a public weather API.
+    ======================================================================
+    It is NOT an output of the UrbanLensAI Random Forest model.
+    It is NOT Land Surface Temperature (LST).
+
+    Land Surface Temperature (mean_predicted_lst) and this value are two
+    fundamentally different physical quantities:
+    - LST measures how hot the *ground surface* is (satellite-derived).
+    - Air temperature at 2m measures ambient air in the shade.
+    LST typically runs 5–15°C higher than air temperature over built-up
+    surfaces, especially at midday.  The two will naturally differ and
+    should NOT be compared or merged into a single number.
+
+    Parameters
+    ----------
+    lat : float
+        WGS-84 latitude of the query point.
+    lon : float
+        WGS-84 longitude of the query point.
+
+    Returns
+    -------
+    float or None
+        Current temperature at 2m above ground in degrees Celsius.
+        Returns None (with a log message) if the API is unreachable,
+        times out, or returns an unexpected response.  NEVER raises.
+
+    API
+    ---
+    Open-Meteo (https://open-meteo.com/) — free tier, no API key required.
+    Endpoint: GET /v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m
+    Timeout: 5 seconds (hard limit to protect endpoint latency).
+    """
+    api_url = (
+        "https://api.open-meteo.com/v1/forecast"
+        f"?latitude={lat:.6f}&longitude={lon:.6f}"
+        "&current=temperature_2m"
+    )
+    try:
+        resp = httpx.get(api_url, timeout=5.0)
+        resp.raise_for_status()
+        data = resp.json()
+        temp = data["current"]["temperature_2m"]
+        return float(temp)
+    except httpx.TimeoutException:
+        print(
+            f"[WARN] get_live_temperature({lat:.4f}, {lon:.4f}): "
+            "Open-Meteo API timed out after 5 s — returning None."
+        )
+        return None
+    except httpx.HTTPStatusError as exc:
+        print(
+            f"[WARN] get_live_temperature({lat:.4f}, {lon:.4f}): "
+            f"HTTP {exc.response.status_code} from Open-Meteo — returning None."
+        )
+        return None
+    except Exception as exc:
+        print(
+            f"[WARN] get_live_temperature({lat:.4f}, {lon:.4f}): "
+            f"Unexpected error ({type(exc).__name__}: {exc}) — returning None."
+        )
+        return None
+
+
+# =============================================================
+# PUBLIC FUNCTION 9: get_live_temperature_cached
+# =============================================================
+def get_live_temperature_cached(
+    ward_id: str, lat: float, lon: float
+) -> tuple[float | None, bool]:
+    """
+    Return the live 2m air temperature for a ward, using an in-memory
+    TTL cache to avoid repeated Open-Meteo API calls.
+
+    The cache TTL is LIVE_TEMP_CACHE_TTL_SECONDS (default: 600 s = 10 min).
+    Weather changes slowly enough that this cadence is more than sufficient,
+    and it protects the Open-Meteo free tier from unnecessary load.
+
+    Parameters
+    ----------
+    ward_id : str
+        Ward identifier (used as the cache key).
+    lat : float
+        WGS-84 latitude of the ward centroid.
+    lon : float
+        WGS-84 longitude of the ward centroid.
+
+    Returns
+    -------
+    (temperature_c, from_cache)
+        temperature_c — float °C, or None if the API was unreachable.
+        from_cache    — True when the value was served from the TTL cache.
+    """
+    now = datetime.datetime.utcnow()
+
+    # Cache hit — check expiry
+    if ward_id in _LIVE_TEMP_CACHE:
+        cached_temp, expires_at = _LIVE_TEMP_CACHE[ward_id]
+        if now < expires_at:
+            return cached_temp, True
+
+    # Cache miss — call the Open-Meteo API
+    temp = get_live_temperature(lat, lon)
+    expires_at = now + datetime.timedelta(seconds=LIVE_TEMP_CACHE_TTL_SECONDS)
+    _LIVE_TEMP_CACHE[ward_id] = (temp, expires_at)
+    return temp, False
+
+
+# =============================================================
+# PUBLIC FUNCTION 10: get_all_wards_with_live_temp
+# =============================================================
+def get_all_wards_with_live_temp() -> list[dict]:
+    """
+    Return all PMC administrative wards with BOTH their model-predicted
+    Land Surface Temperature (static) AND the live current air temperature
+    (from Open-Meteo), as two clearly labelled, distinct fields.
+
+    Data sources
+    ------------
+    mean_predicted_lst_c
+        Source: UrbanLensAI Random Forest model prediction, aggregated to
+        ward level by build_ward_summary.py.  Represents Land Surface
+        Temperature (LST) — how hot the *ground surface* is, estimated
+        from Landsat-8 satellite imagery features.  This is a static
+        prediction from our trained model, NOT a live measurement.
+
+    live_air_temperature_c
+        Source: Open-Meteo free API (https://open-meteo.com/), queried at
+        the ward's geographic centroid.  Represents current ambient air
+        temperature at 2m above ground.  This is a LIVE value from a public
+        weather API — NOT an output of our trained model.
+
+    Why they differ
+    ---------------
+    LST and air temperature are different physical quantities.  LST over
+    built-up impervious surfaces (concrete, rooftops) typically runs
+    5–15°C higher than ambient air temperature, especially at midday.
+    The two values CANNOT be directly compared or merged into one number.
+
+    Caching
+    -------
+    Live temperatures are cached in-process for LIVE_TEMP_CACHE_TTL_SECONDS
+    (default 10 minutes) per ward.  Model LST comes from Supabase and is
+    already static — no additional caching is needed.
+
+    Returns
+    -------
+    list of dict, one entry per ward, sorted by priority_score descending.
+    Each dict contains:
+        ward_id                — PMC ward slug identifier
+        ward_name              — Human-readable ward name
+        centroid_lat           — Geographic centroid latitude of the ward
+        centroid_lon           — Geographic centroid longitude
+        mean_predicted_lst_c   — Mean LST (°C) from our RF model [STATIC]
+        max_predicted_lst_c    — Max LST (°C) from our RF model [STATIC]
+        lst_source             — Provenance label for the LST field
+        live_air_temperature_c — Current 2m air temp from Open-Meteo [LIVE]
+        live_temp_source       — Provenance label for the live temp field
+        live_temp_from_cache   — True when served from in-process TTL cache
+        mean_ndvi              — Mean NDVI across ward pixels
+        mean_ndbi              — Mean NDBI across ward pixels
+        mean_population        — Mean population density across ward pixels
+        pixel_count            — Number of 30m pixels in this ward
+        priority_score         — Heat-vulnerability priority score [0–1]
+        low_confidence         — True if pixel_count < 50
+        model_computed_at      — Timestamp of last model run
+    """
+    # Load ward model data from Supabase
+    wards = get_all_wards()
+    if not wards:
+        return []
+
+    # Load centroids from GeoJSON (no-op after first call)
+    centroids = _load_ward_centroids()
+
+    results: list[dict] = []
+    for w in wards:
+        wid = w["ward_id"]
+
+        # Look up centroid for this ward
+        cent  = centroids.get(wid, {})
+        c_lat = cent.get("lat")
+        c_lon = cent.get("lon")
+
+        # Fetch live temperature (cached after first call within TTL)
+        if c_lat is not None and c_lon is not None:
+            live_temp, from_cache = get_live_temperature_cached(wid, c_lat, c_lon)
+        else:
+            live_temp  = None
+            from_cache = False
+
+        results.append({
+            # Identity
+            "ward_id":               wid,
+            "ward_name":             w["ward_name"],
+            # Geography
+            "centroid_lat":          c_lat,
+            "centroid_lon":          c_lon,
+            # ── MODEL OUTPUT (static, from our RF model) ────────────────────
+            "mean_predicted_lst_c":  w["mean_predicted_lst"],
+            "max_predicted_lst_c":   w["max_predicted_lst"],
+            "lst_source": (
+                "UrbanLensAI RF model — Land Surface Temperature (LST), "
+                "static prediction from satellite imagery features"
+            ),
+            # ── LIVE WEATHER (from Open-Meteo, NOT our model) ───────────────
+            "live_air_temperature_c": live_temp,
+            "live_temp_source": (
+                "Open-Meteo API — 2m air temperature, live current reading "
+                "(NOT an output of the UrbanLensAI model)"
+            ),
+            "live_temp_from_cache":   from_cache,
+            # Additional ward metrics
+            "mean_ndvi":             w["mean_ndvi"],
+            "mean_ndbi":             w["mean_ndbi"],
+            "mean_population":       w["mean_population"],
+            "pixel_count":           w["pixel_count"],
+            "priority_score":        w["priority_score"],
+            "low_confidence":        w["low_confidence"],
+            "model_computed_at":     w["computed_at"],
+        })
+
+    return results

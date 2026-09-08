@@ -384,6 +384,163 @@ async def get_wards():
     print(f"[TIMING] /wards Total: {time.time()-t0:.3f}s")
     return wards
 
+# -----------------------------------------------------------------------
+# LIVE TEMPERATURE ENDPOINT
+#
+# Registered BEFORE /wards/{ward_id} so that FastAPI does not match the
+# literal segment "live-temperature" against the {ward_id} path parameter.
+#
+# Data source distinction (never conflate these two fields):
+#   live_air_temperature_c  → Open-Meteo free API (real-time 2m air temp)
+#   mean_predicted_lst_c    → UrbanLensAI RF model (static Land Surface Temp)
+#
+# LST = how hot the ground surface is (satellite-derived, our model).
+# Air temp = ambient shade temperature (weather API, NOT our model).
+# LST typically runs 5-15°C HIGHER than air temperature over built-up
+# surfaces.  The two will always differ and must not be merged.
+# -----------------------------------------------------------------------
+
+# In-memory cache for the full endpoint response (60 s TTL).
+# Separate from the per-ward TTL cache inside db_utils._LIVE_TEMP_CACHE.
+_live_temp_endpoint_cache: dict = {}   # {"data": [...], "expires_at": datetime}
+
+
+@app.get("/wards/live-temperature")
+async def get_wards_live_temperature():
+    """
+    Return all 15 PMC administrative wards with BOTH:
+      - live_air_temperature_c  : Real-time 2m air temperature from Open-Meteo
+                                  (live, from a public weather API, NOT our model)
+      - mean_predicted_lst_c    : Mean Land Surface Temperature from our RF model
+                                  (static prediction, aggregated at ward level)
+
+    These two fields are DISTINCT physical quantities and must be displayed
+    separately, not merged or averaged together.
+
+    Caching behaviour
+    -----------------
+    Live temperatures are cached per-ward for 10 minutes (configurable via
+    db_utils.LIVE_TEMP_CACHE_TTL_SECONDS).  The endpoint itself caches the
+    full response for 60 seconds to avoid redundant Supabase queries on
+    rapid consecutive loads.
+
+    live_temp_from_cache=True in a ward entry means that ward\'s temperature
+    was served from the 10-minute cache (no Open-Meteo API call was made).
+
+    Performance note
+    ----------------
+    First call: fetches ward summaries from Supabase + calls Open-Meteo for
+    each ward (15 sequential HTTP calls, each 5 s timeout).  Expect 2-5 s.
+    Subsequent calls within 10 minutes: all temperatures are cached.
+    Expect <100 ms (only a Supabase read or endpoint cache hit).
+    """
+    import datetime as _dt
+
+    t0 = time.time()
+
+    # --- Endpoint-level cache (60 s) ---
+    now = _dt.datetime.utcnow()
+    cached = _live_temp_endpoint_cache.get("data")
+    exp    = _live_temp_endpoint_cache.get("expires_at")
+    if cached and exp and now < exp:
+        print(f"[TIMING] /wards/live-temperature ENDPOINT CACHE HIT. {time.time()-t0:.4f}s")
+        return cached
+
+    print("[TIMING] /wards/live-temperature CACHE MISS. Fetching...")
+    t_fetch = time.time()
+
+    try:
+        result = dbu.get_all_wards_with_live_temp()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Failed to build live temperature response: {exc}. "
+                "Ensure ward_summary is populated "
+                "(run: python database/build_ward_summary.py)."
+            ),
+        )
+
+    if not result:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Ward summary data not yet available. "
+                "Run: python database/build_ward_summary.py"
+            ),
+        )
+
+    t_fetch_done = time.time() - t_fetch
+    live_count   = sum(1 for w in result if w["live_air_temperature_c"] is not None)
+    cached_count = sum(1 for w in result if w["live_temp_from_cache"])
+    print(
+        f"[TIMING] /wards/live-temperature: fetched {len(result)} wards "
+        f"({live_count} with live temps, {cached_count} from cache) "
+        f"in {t_fetch_done:.3f}s"
+    )
+
+    # Wrap in a structured response envelope with a clear disambiguation note
+    response = {
+        "wards": result,
+        "ward_count": len(result),
+        "data_sources": {
+            "live_air_temperature_c": {
+                "description": (
+                    "Real-time 2m air temperature (degC) from the Open-Meteo "
+                    "free weather API, queried at each ward's geographic centroid. "
+                    "This is NOT an output of the UrbanLensAI model."
+                ),
+                "api":         "https://open-meteo.com/",
+                "field":       "current.temperature_2m",
+                "cache_ttl_s": dbu.LIVE_TEMP_CACHE_TTL_SECONDS,
+            },
+            "mean_predicted_lst_c": {
+                "description": (
+                    "Mean Land Surface Temperature (degC) predicted by the "
+                    "UrbanLensAI Random Forest model, aggregated from 30m "
+                    "satellite imagery pixels within each ward. "
+                    "This is a STATIC model prediction, not a live reading."
+                ),
+                "model":  "UrbanLensAI RF v1 (urbanlens_rf_deploy_model.pkl)",
+                "source": "Landsat-8 LST, NDVI, NDBI, NDWI, population, elevation",
+            },
+        },
+        "note": (
+            "LST (Land Surface Temperature) and air temperature are "
+            "fundamentally different quantities. LST measures how hot the "
+            "ground surface is; air temperature measures ambient shade "
+            "temperature at 2m. Over built-up surfaces at midday, LST "
+            "typically runs 5-15 degC higher than air temperature. "
+            "Do not merge or average the two fields."
+        ),
+        "generated_at_utc": now.isoformat(timespec="seconds"),
+        "total_latency_s":  round(time.time() - t0, 3),
+    }
+
+    # Cache the full response for 60 seconds
+    _live_temp_endpoint_cache["data"]       = response
+    _live_temp_endpoint_cache["expires_at"] = now + _dt.timedelta(seconds=60)
+
+    return response
+
+
+@app.post("/wards/live-temperature/cache/invalidate")
+async def invalidate_live_temp_cache():
+    """
+    Invalidate BOTH the 10-minute per-ward live temperature cache
+    (inside db_utils) AND the 60-second endpoint response cache.
+
+    Use this to force a fresh Open-Meteo API call on the next request
+    without waiting for the TTL to expire.
+    """
+    dbu._LIVE_TEMP_CACHE.clear()
+    _live_temp_endpoint_cache.clear()
+    return {
+        "message": (
+            "Live temperature caches invalidated. "
+            "Next GET /wards/live-temperature will re-fetch from Open-Meteo."
+        )
+    }
 
 @app.get("/wards/{ward_id}")
 async def get_ward(ward_id: str):
@@ -400,6 +557,9 @@ async def get_ward(ward_id: str):
 
     Raises 404 if the ward_id is not found in the ward_summary table.
     Raises 503 if the ward_summary table has not been populated yet.
+
+    NOTE: This route is registered AFTER /wards/live-temperature so the
+    literal segment 'live-temperature' is never matched as a ward_id.
     """
     try:
         ward = dbu.get_ward_by_id(ward_id)
