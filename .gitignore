@@ -39,3 +39,10 @@ database/urbanlens.db
 # SQLite WAL-mode journal files (transient lock artifacts, never commit)
 database/*.db-shm
 database/*.db-wal
+
+# Frontend — Node / Vite artefacts
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local

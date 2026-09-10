@@ -228,6 +228,20 @@ async def startup_event():
     except Exception as exc:
         print(f"[WARN] Ollama warmup failed (service may not be running): {exc}")
 
+_startup_time = __import__('time').time()
+
+@app.get("/health")
+async def health():
+    """
+    Lightweight connectivity check for the frontend.
+    Returns HTTP 200 with JSON payload confirming the backend is up.
+    """
+    return {
+        "status": "ok",
+        "model":  "urbanlens_rf_v1",
+        "uptime_s": round(__import__('time').time() - _startup_time, 1),
+    }
+
 @app.get("/")
 async def root():
     return RedirectResponse(url="/docs")

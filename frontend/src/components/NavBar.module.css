@@ -1,0 +1,99 @@
+/* src/components/NavBar.module.css */
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0 1.5rem;
+  height: 56px;
+  background: #0f1923;
+  border-bottom: 1px solid #1e3a4a;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+}
+
+/* ── Brand ─────────────────────────────────────────────── */
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.brandIcon {
+  font-size: 1.25rem;
+}
+
+.brandName {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #e8f4f8;
+  letter-spacing: 0.02em;
+}
+
+.brandSub {
+  font-size: 0.72rem;
+  color: #5a8fa8;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* ── Nav links ─────────────────────────────────────────── */
+.links {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.link {
+  padding: 0.35rem 0.9rem;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #7fafc2;
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+  border: 1px solid transparent;
+}
+
+.link:hover {
+  background: #162535;
+  color: #c8e6f5;
+}
+
+.linkActive {
+  background: #1a3d56;
+  color: #e8f4f8;
+  border-color: #2a6080;
+}
+
+/* ── Backend status badge ──────────────────────────────── */
+.status {
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.3rem 0.75rem;
+  border-radius: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.statusChecking {
+  background: #1e2d3d;
+  color: #7fafc2;
+  border: 1px solid #2a4a60;
+}
+
+.statusOk {
+  background: #0d2e1e;
+  color: #4caf7d;
+  border: 1px solid #1a5c38;
+}
+
+.statusErr {
+  background: #2d1010;
+  color: #e05c5c;
+  border: 1px solid #5c1e1e;
+}
