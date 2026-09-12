@@ -13,9 +13,10 @@
  *   POST /simulate                    → { baseline_LST_C, simulated_LST_C, change_C, changes }
  *   GET  /hotspots                    → [{ location_id, longitude, latitude, predicted_lst, rank }]
  *   POST /chat                        → { response, tool_call_trace, agent_iterations, tools_called, location, total_latency_s }
- *   GET  /wards                       → [{ ward_id, ward_name, mean_predicted_lst, max_predicted_lst, mean_ndvi, mean_ndbi, mean_population, pixel_count, priority_score, low_confidence, computed_at }]
+ *   GET  /wards                       → [{ ward_id, ward_name, mean_predicted_lst, … }]
  *   GET  /wards/{ward_id}             → single ward object
- *   GET  /wards/live-temperature      → { wards: […], ward_count, data_sources, note, generated_at_utc, total_latency_s }
+ *   GET  /wards/live-temperature      → { wards: […], … }
+ *   GET  /buildings-3d?limit=N        → GeoJSON FeatureCollection of enriched buildings
  */
 
 import axios from 'axios';
@@ -146,15 +147,12 @@ export interface LiveTempResponse {
 
 // ─── API functions ────────────────────────────────────────────────────────────
 
-/** Connectivity check — falls back to GET / (which redirects to /docs) if no /health endpoint */
+/** Connectivity check — falls back to GET /hotspots if no /health endpoint */
 export async function getHealth(): Promise<HealthResponse> {
-  // /health is not yet in main.py; we call the backend root which returns 200
-  // once /health is added the try block below will use it naturally.
   try {
     const res = await apiClient.get<HealthResponse>('/health');
     return res.data;
   } catch {
-    // fallback: any 200 from the backend means it's up
     await apiClient.get('/hotspots', { timeout: 5000 });
     return { status: 'ok' };
   }
@@ -231,7 +229,7 @@ export interface MapDataResponse {
 export async function getMapData(targetPoints = 11_000): Promise<MapDataResponse> {
   const res = await apiClient.get<MapDataResponse>('/map-data', {
     params: { target_points: targetPoints },
-    timeout: 60_000, // cold fetch can take ~5-10 s across 20 Supabase range calls
+    timeout: 60_000,
   });
   return res.data;
 }
@@ -253,5 +251,44 @@ export interface WardProperties {
 /** Fetch the ward boundary GeoJSON enriched with ward summary statistics. */
 export async function getWardsGeoJson(): Promise<GeoJSON.FeatureCollection<GeoJSON.Geometry, WardProperties>> {
   const res = await apiClient.get('/wards/geojson', { timeout: 15_000 });
+  return res.data;
+}
+
+// ─── Buildings 3D ─────────────────────────────────────────────────────────────
+
+export interface BuildingProperties {
+  osm_id: number;
+  building: string | null;
+  name: string | null;
+  predicted_lst: number;
+  ndvi: number;
+  ndbi: number;
+  population: number;
+  landcover: number;
+  dist_to_grid_m: number;
+  centroid_lon: number;
+  centroid_lat: number;
+}
+
+export interface Buildings3DResponse {
+  type: 'FeatureCollection';
+  features: GeoJSON.Feature<GeoJSON.Geometry, BuildingProperties>[];
+  count: number;
+  total: number;
+  lst_min: number;
+  lst_max: number;
+  lst_mean: number;
+  note: string;
+}
+
+/**
+ * Fetch spatially-sampled enriched building footprints for the 3D viewer.
+ * @param limit Max buildings to return (default 30,000, max 100,000)
+ */
+export async function getBuildings3D(limit = 30_000): Promise<Buildings3DResponse> {
+  const res = await apiClient.get<Buildings3DResponse>('/buildings-3d', {
+    params: { limit },
+    timeout: 120_000, // first load parses 225k-feature GeoJSON; allow 2 min
+  });
   return res.data;
 }

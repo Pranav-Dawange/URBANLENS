@@ -1,0 +1,428 @@
+/* src/pages/DigitalTwin3D.module.css
+   =====================================
+   Styles for the CesiumJS 3D Digital Twin viewer page.
+   Layout: fixed disclaimer banner → [cesium viewer | info panel] row.
+*/
+
+/* ── Root page wrapper: full viewport below NavBar ───────────────────────── */
+.pageWrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100vh - 56px);
+  background: #07101a;
+  overflow: hidden;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* ── Disclaimer banner ─────────────────────────────────────────────────────── */
+/* Must be prominent and unmissable — sits above the viewer, full width */
+.disclaimer {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 1.2rem;
+  background: rgba(212, 122, 20, 0.18);
+  border-bottom: 2px solid rgba(245, 167, 74, 0.55);
+  backdrop-filter: blur(6px);
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: #f8d89e;
+  line-height: 1.5;
+  z-index: 10;
+  letter-spacing: 0.01em;
+}
+
+.disclaimer strong {
+  color: #f4a74a;
+}
+
+.disclaimerIcon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+/* ── Viewer row: cesium (flex-fill) + info panel (280px) ─────────────────── */
+.viewerRow {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Cesium wrapper ─────────────────────────────────────────────────────────── */
+.cesiumWrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cesiumContainer {
+  width: 100%;
+  height: 100%;
+}
+
+/* Override Cesium's default widget CSS that conflicts with our dark theme */
+.cesiumContainer :global(.cesium-widget) {
+  border-radius: 0;
+}
+
+.cesiumContainer :global(.cesium-widget-credits) {
+  display: none !important; /* hide default Cesium/Ion branding overlay */
+}
+
+/* ── Loading overlay ─────────────────────────────────────────────────────────── */
+.loadOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: rgba(7, 16, 26, 0.82);
+  backdrop-filter: blur(6px);
+  z-index: 20;
+}
+
+.loadText {
+  color: #8ab4cc;
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.loadSub {
+  color: #3a5a72;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* ── Error overlay ─────────────────────────────────────────────────────────── */
+.errorOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  background: rgba(7, 16, 26, 0.9);
+  z-index: 20;
+}
+
+.errorIcon {
+  font-size: 2rem;
+  color: #e05555;
+}
+
+.errorText {
+  color: #f5c6c6;
+  font-size: 0.9rem;
+  text-align: center;
+  max-width: 420px;
+  line-height: 1.5;
+}
+
+/* ── Spinner ─────────────────────────────────────────────────────────────────── */
+.spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid #1e3a52;
+  border-top-color: #f4a74a;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Retry button ────────────────────────────────────────────────────────────── */
+.retryBtn {
+  padding: 0.45rem 1.2rem;
+  background: #5a1515;
+  color: #f5c6c6;
+  border: 1px solid #7a2020;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background 0.2s;
+  font-family: inherit;
+}
+
+.retryBtn:hover {
+  background: #7a2020;
+}
+
+/* ── Building count badge ────────────────────────────────────────────────────── */
+.countBadge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  padding: 0.3rem 0.8rem;
+  background: rgba(7, 16, 26, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(96, 208, 255, 0.2);
+  border-radius: 8px;
+  font-size: 0.75rem;
+  color: #60d0ff;
+  font-weight: 500;
+  pointer-events: none;
+  letter-spacing: 0.02em;
+}
+
+/* ── Legend ──────────────────────────────────────────────────────────────────── */
+.legend {
+  position: absolute;
+  bottom: 24px;
+  left: 12px;
+  z-index: 10;
+  background: rgba(7, 16, 26, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(100, 160, 200, 0.2);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  width: 156px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.legendHeader {
+  margin-bottom: 0.55rem;
+}
+
+.legendTitle {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #8ab4cc;
+}
+
+.legendBody {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+  height: 110px;
+}
+
+.legendGradientBar {
+  width: 14px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.legendTicks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.legendTick {
+  font-size: 0.68rem;
+  color: #c8e6f5;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.legendFooter {
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(100, 160, 200, 0.12);
+  font-size: 0.63rem;
+  color: #4a6f88;
+  text-align: center;
+}
+
+/* ── Right info panel ────────────────────────────────────────────────────────── */
+.infoPanel {
+  width: 288px;
+  flex-shrink: 0;
+  background: #0c1824;
+  border-left: 1px solid rgba(96, 208, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+/* Empty state */
+.infoPanelEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 0.75rem;
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+
+.infoPanelEmptyIcon {
+  font-size: 2.4rem;
+  opacity: 0.4;
+}
+
+.infoPanelEmpty p {
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: #3a5a72;
+}
+
+/* Populated state */
+.infoPanelHeader {
+  padding: 1rem 1.1rem 0.65rem;
+  border-bottom: 1px solid rgba(96, 208, 255, 0.08);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: rgba(12, 24, 36, 0.95);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.infoPanelTitle {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #e0f4ff;
+  line-height: 1.3;
+  margin: 0 0 2px 0;
+}
+
+.infoPanelSubtitle {
+  font-size: 0.65rem;
+  color: #3a5a72;
+  font-variant-numeric: tabular-nums;
+}
+
+.infoPanelBadge {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.5rem;
+  background: rgba(96, 208, 255, 0.1);
+  border: 1px solid rgba(96, 208, 255, 0.2);
+  border-radius: 4px;
+  color: #60d0ff;
+}
+
+.closeBtn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  color: #8ab4cc;
+  font-size: 1rem;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.15s;
+}
+
+.closeBtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e0f4ff;
+}
+
+/* ── LST highlight block ─────────────────────────────────────────────────────── */
+.lstHighlight {
+  margin: 0.85rem 1.1rem 0;
+  padding: 0.8rem;
+  border: 1px solid rgba(244, 167, 74, 0.3);
+  border-radius: 10px;
+  background: rgba(244, 167, 74, 0.06);
+}
+
+.lstHighlightLabel {
+  font-size: 0.68rem;
+  color: #8ab4cc;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+}
+
+.lstHighlightValue {
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  margin-bottom: 0.25rem;
+}
+
+.lstHighlightSub {
+  font-size: 0.67rem;
+  color: #4a6f88;
+  margin-bottom: 0.65rem;
+}
+
+/* Mini gradient bar for selected building */
+.lstBar {
+  height: 6px;
+  border-radius: 3px;
+  position: relative;
+  margin-bottom: 0.3rem;
+}
+
+.lstBarMarker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 4px rgba(0,0,0,0.6);
+}
+
+.lstBarLabels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.62rem;
+  color: #3a5a72;
+}
+
+/* ── Stats grid ──────────────────────────────────────────────────────────────── */
+.infoStats {
+  padding: 0.85rem 1.1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.infoStat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.infoStat:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.infoStatLabel {
+  font-size: 0.71rem;
+  color: #5a8fa8;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.infoStatValue {
+  font-size: 0.81rem;
+  color: #c8e6f5;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
