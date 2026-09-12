@@ -1,5 +1,8 @@
 /* src/index.css — global reset and typography */
 
+/* Leaflet map styles — must be imported globally before any react-leaflet component mounts */
+@import 'leaflet/dist/leaflet.css';
+
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 *, *::before, *::after {

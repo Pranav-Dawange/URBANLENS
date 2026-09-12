@@ -1,0 +1,379 @@
+/* src/components/MapView.module.css
+   ===================================
+   Styles for the interactive satellite LST map, gradient legend,
+   ward info panel, and status states.
+   Layout: map-container (flex-fill) + info-panel (fixed 280px right column).
+*/
+
+/* ── Root wrapper: full viewport below NavBar, flex row ─────────────────── */
+.mapWrap {
+  display: flex;
+  width: 100%;
+  height: calc(100vh - 56px); /* 56px = NavBar height */
+  background: #08111a;
+  overflow: hidden;
+}
+
+/* ── Map area: fills available space ────────────────────────────────────── */
+.mapContainer {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ── The Leaflet map itself ─────────────────────────────────────────────── */
+.leafletMap {
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Status / loading / error wrapper ───────────────────────────────────── */
+.statusWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: calc(100vh - 56px);
+  gap: 1.25rem;
+  background: #08111a;
+}
+
+.statusText {
+  color: #8ab4cc;
+  font-size: 1rem;
+  text-align: center;
+  line-height: 1.7;
+}
+
+.statusSub {
+  font-size: 0.82rem;
+  color: #4a6f88;
+}
+
+/* ── Spinner ─────────────────────────────────────────────────────────────── */
+.spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid #1e3a52;
+  border-top-color: #f4a74a;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Error banner ────────────────────────────────────────────────────────── */
+.errorBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  background: #2a0d0d;
+  border: 1px solid #7a2020;
+  border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+  margin: 2rem auto;
+  max-width: 560px;
+  color: #f5c6c6;
+  width: 100%;
+}
+
+.errorIcon {
+  font-size: 1.5rem;
+  line-height: 1;
+  color: #e05555;
+  flex-shrink: 0;
+}
+
+.errorDetail {
+  font-size: 0.875rem;
+  color: #c08080;
+  margin-top: 0.35rem;
+  line-height: 1.5;
+}
+
+.retryBtn {
+  margin-top: 0.75rem;
+  padding: 0.4rem 1rem;
+  background: #5a1515;
+  color: #f5c6c6;
+  border: 1px solid #7a2020;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background 0.2s;
+}
+
+.retryBtn:hover {
+  background: #7a2020;
+}
+
+/* ── LST Points toggle button ────────────────────────────────────────────── */
+.toggleBtn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  background: rgba(10, 20, 32, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(100, 160, 200, 0.25);
+  border-radius: 8px;
+  color: #8ab4cc;
+  font-size: 0.78rem;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+  letter-spacing: 0.03em;
+}
+
+.toggleBtn:hover {
+  background: rgba(20, 40, 60, 0.95);
+  border-color: rgba(150, 200, 240, 0.4);
+  color: #c8e6f5;
+}
+
+.toggleBtnActive {
+  border-color: rgba(244, 167, 74, 0.5);
+  color: #f4a74a;
+}
+
+.toggleBtnActive:hover {
+  border-color: rgba(244, 167, 74, 0.7);
+  color: #f8c070;
+}
+
+.toggleBtnIcon {
+  font-size: 0.6rem;
+  opacity: 0.8;
+}
+
+/* ── Ward loading badge ──────────────────────────────────────────────────── */
+.wardLoadingBadge {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 0.3rem 0.8rem;
+  background: rgba(10, 20, 32, 0.88);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(96, 208, 255, 0.2);
+  border-radius: 6px;
+  font-size: 0.72rem;
+  color: #60d0ff;
+  pointer-events: none;
+}
+
+/* ── Legend overlay — bottom left, clean gradient card ──────────────────── */
+.legend {
+  position: absolute;
+  bottom: 28px;
+  left: 14px;
+  z-index: 1000;
+  background: rgba(8, 17, 26, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(100, 160, 200, 0.2);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  width: 148px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.legendHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.55rem;
+}
+
+.legendTitle {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #8ab4cc;
+}
+
+.legendHidden {
+  font-size: 0.62rem;
+  color: #4a6f88;
+  font-style: italic;
+}
+
+.legendBody {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+  height: 110px;
+}
+
+.legendGradientBar {
+  width: 14px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.legendTicks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.legendTick {
+  font-size: 0.72rem;
+  color: #c8e6f5;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.legendFooter {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(100, 160, 200, 0.12);
+  font-size: 0.64rem;
+  color: #4a6f88;
+}
+
+/* ── Right info panel ────────────────────────────────────────────────────── */
+.infoPanel {
+  width: 280px;
+  flex-shrink: 0;
+  background: #0c1824;
+  border-left: 1px solid rgba(96, 208, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  transition: background 0.3s;
+}
+
+/* Empty state */
+.infoPanelEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 0.75rem;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  color: #3a5a72;
+}
+
+.infoPanelEmptyIcon {
+  font-size: 2.2rem;
+  opacity: 0.45;
+  filter: grayscale(0.5);
+}
+
+.infoPanelEmpty p {
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: #3a5a72;
+}
+
+/* Populated state */
+.infoPanelHeader {
+  padding: 1.1rem 1.2rem 0.6rem;
+  border-bottom: 1px solid rgba(96, 208, 255, 0.1);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.infoPanelTitle {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #e0f4ff;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.infoPanelBadge {
+  flex-shrink: 0;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.5rem;
+  background: rgba(96, 208, 255, 0.12);
+  border: 1px solid rgba(96, 208, 255, 0.2);
+  border-radius: 4px;
+  color: #60d0ff;
+  margin-top: 2px;
+}
+
+/* Priority bar */
+.priorityBar {
+  margin: 0.85rem 1.2rem 0;
+}
+
+.priorityBarLabel {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #8ab4cc;
+  margin-bottom: 0.4rem;
+  font-weight: 500;
+}
+
+.priorityBarTrack {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.priorityBarFill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+/* Stats grid */
+.infoStats {
+  padding: 0.85rem 1.2rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.infoStat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.infoStat:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.infoStatLabel {
+  font-size: 0.72rem;
+  color: #5a8fa8;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.infoStatValue {
+  font-size: 0.82rem;
+  color: #c8e6f5;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}

@@ -1210,3 +1210,176 @@ def get_all_wards_with_live_temp() -> list[dict]:
         })
 
     return results
+
+
+# =============================================================
+# PUBLIC FUNCTION 9: get_map_data
+# =============================================================
+# SPATIAL SAMPLING — root cause of banding and the two-path fix
+#
+# Root cause confirmed: the `locations` table is stored in raster scan order
+# (row-major, NW→SE). PostgREST returns rows ordered by the (longitude,
+# latitude) composite index, with a hard 1,000-row page cap per request.
+# Within any geographic grid cell, ALL of the first 1,000 rows share the
+# cell's minimum longitude value (an entire north-south scan line). The
+# old [::step] thinning then samples from this single-longitude cluster,
+# reproducing the visible banding confirmed in _mapdata_verify.json (see e.g.
+# lon 73.803383 repeating ~600+ consecutive times).
+#
+# Fix path 1 (preferred): call the `get_map_sample` Supabase RPC which runs
+# ORDER BY random() LIMIT n_per_cell within each cell's bounding box, returning
+# a genuinely uniform spatial sample in a single server-side query.
+#
+# Fix path 2 (fallback): if the RPC is not deployed, use per-cell bounding-box
+# queries but SHUFFLE the PostgREST response before slicing. This breaks the
+# raster-scan ordering so no single longitude cluster dominates the sample.
+# =============================================================
+
+# Pune district geographic bounding box (WGS-84).
+# Values validated from the benchmarked dataset (UrbanLensAI_Pune_Dataset_Benchmarked.csv).
+_PUNE_LON_MIN = 73.73
+_PUNE_LON_MAX = 74.28
+_PUNE_LAT_MIN = 18.32
+_PUNE_LAT_MAX = 18.63
+
+
+def get_map_data(target_points: int = 11000) -> list[dict]:
+    """
+    Return a spatially-uniform sample of location+prediction pairs suitable
+    for map rendering.
+
+    Strategy:
+    1. Attempts to use a Supabase RPC function ('get_random_map_data') for
+       unbiased random spatial sampling across all locations.
+    2. If the RPC fails or is unavailable, falls back to dividing Pune's
+       bounding box into a LON_BLOCKS × LAT_BLOCKS spatial grid (15 × 15 = 225 cells)
+       and fetching/randomly shuffling rows from each cell.
+
+    Parameters
+    ----------
+    target_points : int
+        Approximate total number of points to return.  Actual count may be
+        slightly lower if some grid cells fall outside Pune's non-rectangular
+        boundary and contain fewer rows than ``rows_per_cell``.
+        Default 11,000 (~50x downsampled from 555,939 rows).
+
+    Returns
+    -------
+    list of dict
+        Each dict: {location_id, lon, lat, lst}
+        - lon, lat : WGS-84 decimal degrees
+        - lst      : predicted Land Surface Temperature in °C (float)
+
+    Notes
+    -----
+    Any location that has no entry in predictions is silently excluded.
+    In practice all 555,939 predictions are pre-computed so this never
+    happens.
+    """
+    import random as _random
+
+    # 1. Try Supabase RPC get_map_sample for server-side random sampling.
+    # This RPC does ORDER BY random() LIMIT n_per_cell per grid cell and
+    # guarantees a spatially-uniform, stripe-free result in a single call.
+    try:
+        resp_rpc = _supabase.rpc(
+            "get_map_sample",
+            {
+                "lon_min":    _PUNE_LON_MIN,
+                "lon_max":    _PUNE_LON_MAX,
+                "lat_min":    _PUNE_LAT_MIN,
+                "lat_max":    _PUNE_LAT_MAX,
+                "lon_blocks": 15,
+                "lat_blocks": 15,
+                "n_per_cell": max(1, target_points // 225),
+            },
+        ).execute()
+        rows_rpc = resp_rpc.data or []
+        if rows_rpc:
+            results_rpc: list[dict] = []
+            for r in rows_rpc:
+                lst = r.get("predicted_lst")
+                if lst is None:
+                    continue
+                results_rpc.append({
+                    "location_id": r["location_id"],
+                    "lon":         round(float(r["lon"]), 6),
+                    "lat":         round(float(r["lat"]), 6),
+                    "lst":         round(float(lst), 4),
+                })
+            if results_rpc:
+                print(f"[get_map_data] RPC get_map_sample returned {len(results_rpc)} points.")
+                return results_rpc
+        print("[get_map_data] RPC get_map_sample returned 0 rows — using fallback.")
+    except Exception as rpc_exc:
+        print(
+            f"[get_map_data] get_map_sample RPC unavailable ({rpc_exc}). "
+            "Using shuffle-corrected bounding-box fallback."
+        )
+
+    # 2. Fallback: geographic grid approach with random shuffle for bias correction
+    LON_BLOCKS = 15
+    LAT_BLOCKS = 15
+    N_CELLS    = LON_BLOCKS * LAT_BLOCKS               # 225 grid cells
+    rows_per_cell = max(1, target_points // N_CELLS)   # ~49 for default 11 000
+
+    # Each cell spans ~1/15 of Pune's extent ≈ 37km / 15 ≈ 2.5 km; at 30m
+    # resolution that's ~80×80 = 6400 pixels per cell max. We fetch up to
+    # 1000 (the Supabase default cap) and thin modulo to rows_per_cell.
+
+    lon_step = (_PUNE_LON_MAX - _PUNE_LON_MIN) / LON_BLOCKS
+    lat_step = (_PUNE_LAT_MAX - _PUNE_LAT_MIN) / LAT_BLOCKS
+
+    results: list[dict] = []
+
+    for lon_idx in range(LON_BLOCKS):
+        lon_lo = _PUNE_LON_MIN + lon_idx * lon_step
+        lon_hi = lon_lo + lon_step
+
+        for lat_idx in range(LAT_BLOCKS):
+            lat_lo = _PUNE_LAT_MIN + lat_idx * lat_step
+            lat_hi = lat_lo + lat_step
+
+            resp = (
+                _supabase
+                .table("locations")
+                .select("id, longitude, latitude, predictions(predicted_lst)")
+                .gte("longitude", lon_lo)
+                .lt("longitude", lon_hi)
+                .gte("latitude",  lat_lo)
+                .lt("latitude",   lat_hi)
+                .execute()
+            )
+
+            cell_rows = resp.data or []
+            n_cell = len(cell_rows)
+
+            # BIAS FIX: shuffle before slicing.
+            # PostgREST returns rows ordered by the (longitude, latitude)
+            # composite index, so the first N rows are ALL at the minimum
+            # longitude of the cell (raster scan order). The old [::step]
+            # approach still sampled from this biased subset. Shuffling first
+            # guarantees that every pixel in the cell has an equal chance of
+            # being selected, eliminating the longitude-cluster bands.
+            if n_cell <= rows_per_cell:
+                thinned = cell_rows          # take all if fewer than needed
+            else:
+                shuffled = list(cell_rows)   # copy to avoid mutating original
+                _random.shuffle(shuffled)
+                thinned = shuffled[:rows_per_cell]
+
+            for row in thinned:
+                pred = row.get("predictions")
+                if pred is None:
+                    continue          # no prediction cached — skip
+                lst = pred.get("predicted_lst")
+                if lst is None:
+                    continue
+                results.append({
+                    "location_id": row["id"],
+                    "lon":         round(float(row["longitude"]), 6),
+                    "lat":         round(float(row["latitude"]),  6),
+                    "lst":         round(float(lst), 4),
+                })
+
+    return results

@@ -204,3 +204,54 @@ export async function getWardsLiveTemp(): Promise<LiveTempResponse> {
   const res = await apiClient.get<LiveTempResponse>('/wards/live-temperature');
   return res.data;
 }
+
+// ─── Map data ─────────────────────────────────────────────────────────────────
+
+export interface MapPoint {
+  location_id: number;
+  lon: number;
+  lat: number;
+  lst: number;
+}
+
+export interface MapDataResponse {
+  points: MapPoint[];
+  count: number;
+  target: number;
+  lst_min: number;
+  lst_max: number;
+  lst_mean: number;
+  note: string;
+}
+
+/**
+ * Fetch a spatially-uniform downsampled set of LST prediction points.
+ * @param targetPoints Approximate number of points (1,000–50,000). Default 11,000.
+ */
+export async function getMapData(targetPoints = 11_000): Promise<MapDataResponse> {
+  const res = await apiClient.get<MapDataResponse>('/map-data', {
+    params: { target_points: targetPoints },
+    timeout: 60_000, // cold fetch can take ~5-10 s across 20 Supabase range calls
+  });
+  return res.data;
+}
+
+// ─── Ward GeoJSON ─────────────────────────────────────────────────────────────
+
+export interface WardProperties {
+  name: string;
+  ward_id: string;
+  mean_predicted_lst: number | null;
+  max_predicted_lst: number | null;
+  mean_ndvi: number | null;
+  mean_ndbi: number | null;
+  mean_population: number | null;
+  priority_score: number | null;
+  pixel_count: number | null;
+}
+
+/** Fetch the ward boundary GeoJSON enriched with ward summary statistics. */
+export async function getWardsGeoJson(): Promise<GeoJSON.FeatureCollection<GeoJSON.Geometry, WardProperties>> {
+  const res = await apiClient.get('/wards/geojson', { timeout: 15_000 });
+  return res.data;
+}

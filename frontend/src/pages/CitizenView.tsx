@@ -1,25 +1,17 @@
-/**
+﻿/**
  * src/pages/CitizenView.tsx
  * =========================
- * Main dashboard — scaffold only for now.
- * Map, search, chat, simulation panels will be added in subsequent prompts.
+ * Main citizen-facing dashboard — Urban Heat Explorer.
+ * Hosts the interactive LST map (MapView) full-screen below the NavBar.
+ * Chat, simulation, and detail panels will be layered on top in subsequent steps.
  */
 
-import styles from './Page.module.css';
+import MapView from '../components/MapView';
 
 export default function CitizenView() {
   return (
-    <main className={styles.page}>
-      <div className={styles.placeholder}>
-        <h1 className={styles.title}>Urban Heat Explorer</h1>
-        <p className={styles.sub}>
-          Click on the map to explore predicted Land Surface Temperature,
-          SHAP explanations, and what-if simulations across Pune.
-        </p>
-        <div className={styles.comingSoon}>
-          🗺 Interactive map coming in next phase
-        </div>
-      </div>
+    <main style={{ width: '100%', height: 'calc(100vh - 56px)', overflow: 'hidden' }}>
+      <MapView />
     </main>
   );
 }
