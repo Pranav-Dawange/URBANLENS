@@ -37,7 +37,10 @@ All 5 public function signatures are identical to the SQLite version so the
 FastAPI backend requires zero calling-convention changes.
 """
 
+from __future__ import annotations
+
 import gc
+
 import json
 import math
 import os

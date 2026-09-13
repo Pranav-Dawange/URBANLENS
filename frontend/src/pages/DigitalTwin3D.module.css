@@ -1,428 +1,812 @@
 /* src/pages/DigitalTwin3D.module.css
    =====================================
-   Styles for the CesiumJS 3D Digital Twin viewer page.
-   Layout: fixed disclaimer banner → [cesium viewer | info panel] row.
+   Executive Pune Urban Heat Digital Twin Dashboard Styles
+   Matches the target executive dashboard aesthetic.
 */
 
-/* ── Root page wrapper: full viewport below NavBar ───────────────────────── */
-.pageWrap {
+.dashboardWrap {
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: calc(100vh - 56px);
-  background: #07101a;
-  overflow: hidden;
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  min-height: calc(100vh - 56px);
+  background: #f1f5f9;
+  color: #0f172a;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  padding: 1.25rem 1.5rem 2.5rem;
+  box-sizing: border-box;
+  overflow-y: auto;
+  gap: 1.25rem;
 }
 
-/* ── Disclaimer banner ─────────────────────────────────────────────────────── */
-/* Must be prominent and unmissable — sits above the viewer, full width */
-.disclaimer {
+/* ── Top Metric Cards Row ─────────────────────────────────────────────────── */
+.topMetricsRow {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.85rem;
+  width: 100%;
+}
+
+.kpiCard {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.55rem 1.2rem;
-  background: rgba(212, 122, 20, 0.18);
-  border-bottom: 2px solid rgba(245, 167, 74, 0.55);
-  backdrop-filter: blur(6px);
-  flex-shrink: 0;
-  font-size: 0.82rem;
-  color: #f8d89e;
-  line-height: 1.5;
-  z-index: 10;
-  letter-spacing: 0.01em;
+  gap: 0.85rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.03);
+  border: 1px solid #e2e8f0;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
-.disclaimer strong {
-  color: #f4a74a;
+.kpiCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }
 
-.disclaimerIcon {
-  font-size: 1rem;
-  flex-shrink: 0;
-}
-
-/* ── Viewer row: cesium (flex-fill) + info panel (280px) ─────────────────── */
-.viewerRow {
+.kpiIconWrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
   display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  flex-shrink: 0;
 }
 
-/* ── Cesium wrapper ─────────────────────────────────────────────────────────── */
-.cesiumWrap {
+.kpiVal {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.kpiLabel {
+  font-size: 0.72rem;
+  color: #64748b;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin-top: 2px;
+}
+
+.kpiSub {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+/* ── Main Viewport Split (Globe + Inspector) ──────────────────────────────── */
+.mainSplit {
+  display: grid;
+  grid-template-columns: 1fr 370px;
+  gap: 1.25rem;
+  height: 580px;
+  width: 100%;
+}
+
+/* ── Cesium Viewport Card ─────────────────────────────────────────────────── */
+.viewportCard {
   position: relative;
-  flex: 1 1 auto;
-  min-width: 0;
+  background: #09121d;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  border: 1px solid #cbd5e1;
+  height: 100%;
+  min-height: 500px;
 }
 
-.cesiumContainer {
+.cesiumHost {
   width: 100%;
   height: 100%;
 }
 
-/* Override Cesium's default widget CSS that conflicts with our dark theme */
-.cesiumContainer :global(.cesium-widget) {
+.cesiumHost :global(.cesium-widget) {
   border-radius: 0;
 }
 
-.cesiumContainer :global(.cesium-widget-credits) {
-  display: none !important; /* hide default Cesium/Ion branding overlay */
+.cesiumHost :global(.cesium-widget-credits) {
+  display: none !important;
 }
 
-/* ── Loading overlay ─────────────────────────────────────────────────────────── */
-.loadOverlay {
+/* Overlays on 3D Globe */
+.titleBadge {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 100;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  color: #ffffff;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.titleMain {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f8fafc;
+}
+
+.titleTagline {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+
+/* View switcher bottom-left */
+.viewSwitch {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  z-index: 100;
+  display: flex;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(8px);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.switchBtn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.35rem 0.85rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.switchBtnActive {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+}
+
+/* Stepped Legend bottom-right */
+.steppedLegend {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  z-index: 100;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  color: #f8fafc;
+  min-width: 135px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.legendTitle {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 0.45rem;
+}
+
+.legendList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.73rem;
+  color: #e2e8f0;
+  font-weight: 500;
+}
+
+.legendColorBox {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.mapAttribution {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.4);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Camera controls top-right */
+.cameraControls {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.camBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #f8fafc;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: background 0.15s ease;
+}
+
+.camBtn:hover {
+  background: rgba(30, 41, 59, 0.95);
+  color: #38bdf8;
+}
+
+/* Loading Overlay */
+.loadingOverlay {
   position: absolute;
   inset: 0;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(6px);
+  z-index: 200;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1rem;
-  background: rgba(7, 16, 26, 0.82);
-  backdrop-filter: blur(6px);
-  z-index: 20;
+  color: #ffffff;
 }
 
-.loadText {
-  color: #8ab4cc;
-  font-size: 0.95rem;
-  font-weight: 500;
-  text-align: center;
-}
-
-.loadSub {
-  color: #3a5a72;
-  font-size: 0.75rem;
-  text-align: center;
-}
-
-/* ── Error overlay ─────────────────────────────────────────────────────────── */
-.errorOverlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.8rem;
-  background: rgba(7, 16, 26, 0.9);
-  z-index: 20;
-}
-
-.errorIcon {
-  font-size: 2rem;
-  color: #e05555;
-}
-
-.errorText {
-  color: #f5c6c6;
-  font-size: 0.9rem;
-  text-align: center;
-  max-width: 420px;
-  line-height: 1.5;
-}
-
-/* ── Spinner ─────────────────────────────────────────────────────────────────── */
 .spinner {
-  width: 48px;
-  height: 48px;
-  border: 4px solid #1e3a52;
-  border-top-color: #f4a74a;
+  width: 42px;
+  height: 42px;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  border-top-color: #38bdf8;
   border-radius: 50%;
-  animation: spin 0.9s linear infinite;
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
 
-/* ── Retry button ────────────────────────────────────────────────────────────── */
-.retryBtn {
-  padding: 0.45rem 1.2rem;
-  background: #5a1515;
-  color: #f5c6c6;
-  border: 1px solid #7a2020;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  transition: background 0.2s;
-  font-family: inherit;
-}
-
-.retryBtn:hover {
-  background: #7a2020;
-}
-
-/* ── Building count badge ────────────────────────────────────────────────────── */
-.countBadge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 10;
-  padding: 0.3rem 0.8rem;
-  background: rgba(7, 16, 26, 0.88);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(96, 208, 255, 0.2);
-  border-radius: 8px;
-  font-size: 0.75rem;
-  color: #60d0ff;
-  font-weight: 500;
-  pointer-events: none;
-  letter-spacing: 0.02em;
-}
-
-/* ── Legend ──────────────────────────────────────────────────────────────────── */
-.legend {
-  position: absolute;
-  bottom: 24px;
-  left: 12px;
-  z-index: 10;
-  background: rgba(7, 16, 26, 0.92);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(100, 160, 200, 0.2);
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
-  width: 156px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55);
-  pointer-events: none;
-}
-
-.legendHeader {
-  margin-bottom: 0.55rem;
-}
-
-.legendTitle {
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: #8ab4cc;
-}
-
-.legendBody {
-  display: flex;
-  gap: 0.5rem;
-  align-items: stretch;
-  height: 110px;
-}
-
-.legendGradientBar {
-  width: 14px;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.legendTicks {
+/* ── Right Inspector Panel ───────────────────────────────────────────────── */
+.inspectorCard {
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  border: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-}
-
-.legendTick {
-  font-size: 0.68rem;
-  color: #c8e6f5;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.legendFooter {
-  margin-top: 0.5rem;
-  padding-top: 0.4rem;
-  border-top: 1px solid rgba(100, 160, 200, 0.12);
-  font-size: 0.63rem;
-  color: #4a6f88;
-  text-align: center;
-}
-
-/* ── Right info panel ────────────────────────────────────────────────────────── */
-.infoPanel {
-  width: 288px;
-  flex-shrink: 0;
-  background: #0c1824;
-  border-left: 1px solid rgba(96, 208, 255, 0.12);
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-}
-
-/* Empty state */
-.infoPanelEmpty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   height: 100%;
-  gap: 0.75rem;
-  padding: 2rem 1.5rem;
-  text-align: center;
+  overflow: hidden;
 }
 
-.infoPanelEmptyIcon {
-  font-size: 2.4rem;
-  opacity: 0.4;
-}
-
-.infoPanelEmpty p {
-  font-size: 0.82rem;
-  line-height: 1.6;
-  color: #3a5a72;
-}
-
-/* Populated state */
-.infoPanelHeader {
-  padding: 1rem 1.1rem 0.65rem;
-  border-bottom: 1px solid rgba(96, 208, 255, 0.08);
+.inspectorBanner {
+  position: relative;
+  height: 85px;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-  background: rgba(12, 24, 36, 0.95);
-  position: sticky;
+  align-items: flex-end;
+  padding: 0.85rem 1.1rem;
+  color: #ffffff;
+}
+
+.bannerSkyline {
+  position: absolute;
   top: 0;
+  right: 0;
+  width: 140px;
+  height: 100%;
+  opacity: 0.18;
+  background: radial-gradient(circle at right, #38bdf8, transparent 70%);
+  pointer-events: none;
+}
+
+.inspectorLocation {
+  position: relative;
   z-index: 2;
 }
 
-.infoPanelTitle {
-  font-size: 0.92rem;
+.locName {
+  font-size: 1.15rem;
   font-weight: 700;
-  color: #e0f4ff;
-  line-height: 1.3;
-  margin: 0 0 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #f8fafc;
 }
 
-.infoPanelSubtitle {
-  font-size: 0.65rem;
-  color: #3a5a72;
-  font-variant-numeric: tabular-nums;
+.locSub {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  margin-top: 1px;
 }
 
-.infoPanelBadge {
-  font-size: 0.6rem;
+/* Tabs */
+.tabRow {
+  display: flex;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  padding: 0 0.5rem;
+}
+
+.tabBtn {
+  background: none;
+  border: none;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 0.2rem 0.5rem;
-  background: rgba(96, 208, 255, 0.1);
-  border: 1px solid rgba(96, 208, 255, 0.2);
-  border-radius: 4px;
-  color: #60d0ff;
+  color: #64748b;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s ease;
 }
 
-.closeBtn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+.tabBtnActive {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+  background: #ffffff;
+}
+
+/* Inspector Body */
+.inspectorBody {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.statRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0;
+  border-bottom: 1px dashed #f1f5f9;
+}
+
+.statRow:last-child {
+  border-bottom: none;
+}
+
+.statLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: #475569;
+  font-weight: 500;
+}
+
+.statRight {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.statVal {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.statBadge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.15rem 0.45rem;
   border-radius: 4px;
-  color: #8ab4cc;
-  font-size: 1rem;
-  line-height: 1;
-  width: 22px;
-  height: 22px;
+  text-transform: uppercase;
+}
+
+.badgeRed {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.badgeAmber {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.badgeGreen {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+/* Action Buttons */
+.actionBtnRow {
+  display: grid;
+  grid-template-columns: 1.1fr 1.3fr 0.9fr;
+  gap: 0.5rem;
+  padding: 0.85rem 1.1rem;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.btnPrimary {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  padding: 0.55rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  gap: 0.3rem;
+  transition: background 0.15s ease;
+  white-space: nowrap;
+}
+
+.btnPrimary:hover {
+  background: #1d4ed8;
+}
+
+.btnGreen {
+  background: #10b981;
+  color: #ffffff;
+  border: none;
+  padding: 0.55rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  transition: background 0.15s ease;
+  white-space: nowrap;
+}
+
+.btnGreen:hover {
+  background: #059669;
+}
+
+.btnOutline {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 0.55rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btnOutline:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+/* ── Bottom Analytics Grid ───────────────────────────────────────────────── */
+.bottomGrid {
+  display: grid;
+  grid-template-columns: 1.1fr 1.1fr 1.1fr 1.3fr;
+  gap: 1.25rem;
+  width: 100%;
+}
+
+.gridCard {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.03);
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+}
+
+.cardTitle {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cardAction {
+  font-size: 0.72rem;
+  color: #2563eb;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+/* Table: Top 5 Hottest */
+.tableHotspots {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.tableHotspots th {
+  text-align: left;
+  color: #64748b;
+  font-weight: 600;
+  padding: 0.4rem 0.3rem;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.7rem;
+}
+
+.tableHotspots td {
+  padding: 0.5rem 0.3rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+}
+
+.hotspotRow {
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.hotspotRow:hover {
+  background: #f8fafc;
+}
+
+.rankBadge {
+  font-weight: 700;
+  color: #e11d48;
+}
+
+.areaName {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.lstHighlight {
+  font-weight: 700;
+  color: #ef4444;
+}
+
+/* Donut Chart & Legend */
+.donutWrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 1rem;
+  flex: 1;
+}
+
+.donutLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.73rem;
+  color: #334155;
+  font-weight: 500;
+}
+
+.legendDotItem {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.legendDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* Bar Chart */
+.barChartWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+/* AI Assistant Box */
+.chatContainer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 0.65rem;
+}
+
+.chatIntro {
+  font-size: 0.75rem;
+  color: #475569;
+  line-height: 1.45;
+  background: #f8fafc;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.chipList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.chip {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.7rem;
+  color: #1e293b;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.chip:hover {
+  background: #f1f5f9;
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.chatInputRow {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: auto;
+}
+
+.chatInput {
+  flex: 1;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.78rem;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+
+.chatInput:focus {
+  border-color: #2563eb;
+}
+
+.chatSendBtn {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  width: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   transition: background 0.15s;
 }
 
-.closeBtn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #e0f4ff;
+.chatSendBtn:hover {
+  background: #1d4ed8;
 }
 
-/* ── LST highlight block ─────────────────────────────────────────────────────── */
-.lstHighlight {
-  margin: 0.85rem 1.1rem 0;
-  padding: 0.8rem;
-  border: 1px solid rgba(244, 167, 74, 0.3);
-  border-radius: 10px;
-  background: rgba(244, 167, 74, 0.06);
-}
-
-.lstHighlightLabel {
-  font-size: 0.68rem;
-  color: #8ab4cc;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 600;
-  margin-bottom: 0.3rem;
-}
-
-.lstHighlightValue {
-  font-size: 1.6rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  margin-bottom: 0.25rem;
-}
-
-.lstHighlightSub {
-  font-size: 0.67rem;
-  color: #4a6f88;
-  margin-bottom: 0.65rem;
-}
-
-/* Mini gradient bar for selected building */
-.lstBar {
-  height: 6px;
-  border-radius: 3px;
-  position: relative;
-  margin-bottom: 0.3rem;
-}
-
-.lstBarMarker {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 0 4px rgba(0,0,0,0.6);
-}
-
-.lstBarLabels {
+.chatFooter {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   font-size: 0.62rem;
-  color: #3a5a72;
+  color: #94a3b8;
 }
 
-/* ── Stats grid ──────────────────────────────────────────────────────────────── */
-.infoStats {
-  padding: 0.85rem 1.1rem 1.2rem;
+/* Modal Popup for Why is it Hot / Simulation */
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.modalBox {
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 520px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  border: 1px solid #cbd5e1;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  animation: popIn 0.2s ease-out;
 }
 
-.infoStat {
+@keyframes popIn {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.modalHeader {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
 }
 
-.infoStat:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
+.modalTitle {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
-.infoStatLabel {
-  font-size: 0.71rem;
-  color: #5a8fa8;
-  font-weight: 500;
-  flex-shrink: 0;
+.modalClose {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  cursor: pointer;
+  color: #64748b;
 }
 
-.infoStatValue {
-  font-size: 0.81rem;
-  color: #c8e6f5;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  text-align: right;
+.modalContent {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+
+/* Responsive */
+@media (max-width: 1380px) {
+  .topMetricsRow {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .bottomGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 960px) {
+  .mainSplit {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .viewportCard {
+    height: 480px;
+  }
+  .topMetricsRow {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .bottomGrid {
+    grid-template-columns: 1fr;
+  }
 }

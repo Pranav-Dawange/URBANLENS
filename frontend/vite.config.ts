@@ -35,15 +35,19 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    // Cesium is very large — exclude from Vite's dep pre-bundler
-    exclude: ['cesium'],
+    // Let Vite pre-bundle Cesium and all its CJS sub-dependencies
+    // (mersenne-twister, urijs, etc.) into proper ESM modules.
+    // Excluding cesium caused a chain of SyntaxError crashes in the browser.
+    include: ['cesium'],
   },
   build: {
     rollupOptions: {
       output: {
         // Split Cesium into its own chunk for better caching
-        manualChunks: {
-          cesium: ['cesium'],
+        manualChunks(id) {
+          if (id.includes('cesium')) {
+            return 'cesium';
+          }
         },
       },
     },

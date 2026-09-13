@@ -46,6 +46,7 @@ frontend/dist/
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local
+frontend/public/cesium/
 
 # Large data files — exceed GitHub's 100 MB per-file limit
 # Regenerate with: python backend/process_buildings.py
