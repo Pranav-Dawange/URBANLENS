@@ -558,6 +558,9 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 0.78rem;
+  display: block;
+  overflow-y: auto;
+  max-height: 280px;
 }
 
 .tableHotspots th {

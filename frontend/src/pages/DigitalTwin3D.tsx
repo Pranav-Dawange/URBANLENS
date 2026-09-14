@@ -108,6 +108,8 @@ export default function DigitalTwin3D() {
     },
   ]);
   const [chatLoading, setChatLoading] = useState(false);
+  const [showAllWards, setShowAllWards] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
 
   // Keep a ref to wardsData so the Cesium click handler (closure) can access latest value
   const wardsDataRef = useRef<Ward[]>([]);
@@ -445,21 +447,25 @@ export default function DigitalTwin3D() {
     try {
       const res = await postChat({ message: textToSend, lon, lat });
       setChatMessages(prev => [...prev, { role: 'ai', text: res.response }]);
-    } catch {
-      const wardName = selectedWard ? cleanWardName(selectedWard.ward_name) : 'this area';
-      const lst = selectedWard ? round2(selectedWard.mean_predicted_lst) : 37;
-      const ndvi = selectedWard ? round2(selectedWard.mean_ndvi) : 0.3;
-      setChatMessages(prev => [
-        ...prev,
-        {
-          role: 'ai',
-          text: `For ${wardName}, predicted surface temperature is ${lst}°C with vegetation density (NDVI) of ${ndvi}. Planting urban tree corridors can reduce temperature by up to 3.5°C.`,
-        },
-      ]);
+    } catch (err: unknown) {
+      const isTimeout =
+        err instanceof Error &&
+        (err.message.includes('timeout') || err.message.includes('Network Error'));
+      const errText = isTimeout
+        ? '⚠️ The AI backend (Ollama) is not responding. Make sure Ollama is running locally with `ollama run llama3.2:3b`.'
+        : `⚠️ Could not reach the AI backend: ${err instanceof Error ? err.message : 'Unknown error'}.`;
+      setChatMessages(prev => [...prev, { role: 'ai', text: errText }]);
     } finally {
       setChatLoading(false);
     }
   };
+
+  // Auto-scroll chat to bottom whenever messages update
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [chatMessages, chatLoading]);
 
   // ── Computed values for KPI cards ────────────────────────────────────────────
   const avgLst = wardsData.length
@@ -855,18 +861,18 @@ export default function DigitalTwin3D() {
 
       {/* ── Bottom Analytics Grid ─────────────────────────────────────────── */}
       <section className={styles.bottomGrid}>
-        {/* Card 1: Top 5 Hottest Areas */}
+        {/* Card 1: Top 5 / All Hottest Areas */}
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <span>🔥</span> Top 5 Hottest Areas
+              <span>🔥</span> {showAllWards ? `All ${wardsData.length} Wards` : 'Top 5 Hottest Areas'}
             </div>
             <span
               className={styles.cardAction}
-              onClick={() => hottestWard && flyToWard(hottestWard)}
+              onClick={() => setShowAllWards(v => !v)}
               style={{ cursor: 'pointer' }}
             >
-              View All
+              {showAllWards ? 'Show Top 5' : 'View All'}
             </span>
           </div>
 
@@ -881,7 +887,7 @@ export default function DigitalTwin3D() {
               </tr>
             </thead>
             <tbody>
-              {wardsData.slice(0, 5).map((ward, idx) => (
+              {(showAllWards ? wardsData : wardsData.slice(0, 5)).map((ward, idx) => (
                 <tr
                   key={ward.ward_id}
                   className={styles.hotspotRow}
@@ -1017,8 +1023,42 @@ export default function DigitalTwin3D() {
           </div>
 
           <div className={styles.chatContainer}>
-            <div className={styles.chatIntro}>
-              {chatMessages[chatMessages.length - 1]?.text}
+            {/* Scrollable message history */}
+            <div
+              ref={chatScrollRef}
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem',
+                padding: '0.25rem 0',
+                minHeight: 0,
+              }}
+            >
+              {chatMessages.map((msg, i) => (
+                <div
+                  key={i}
+                  style={{
+                    alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                    maxWidth: '88%',
+                    padding: '0.45rem 0.75rem',
+                    borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
+                    background: msg.role === 'user' ? '#3b82f6' : '#f1f5f9',
+                    color: msg.role === 'user' ? '#fff' : '#1e293b',
+                    fontSize: '0.76rem',
+                    lineHeight: 1.45,
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {msg.text}
+                </div>
+              ))}
+              {chatLoading && (
+                <div style={{ alignSelf: 'flex-start', fontSize: '0.76rem', color: '#94a3b8', padding: '0.35rem 0.75rem' }}>
+                  ✦ Thinking…
+                </div>
+              )}
             </div>
 
             <div className={styles.chipList}>
