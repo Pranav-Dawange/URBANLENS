@@ -3,7 +3,7 @@
 .nav {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  justify-content: space-between;
   padding: 0 1.5rem;
   height: 56px;
   background: #0f1923;
@@ -40,34 +40,6 @@
   letter-spacing: 0.08em;
 }
 
-/* ── Nav links ─────────────────────────────────────────── */
-.links {
-  display: flex;
-  gap: 0.25rem;
-  margin-left: auto;
-}
-
-.link {
-  padding: 0.35rem 0.9rem;
-  border-radius: 6px;
-  font-size: 0.88rem;
-  font-weight: 500;
-  color: #7fafc2;
-  text-decoration: none;
-  transition: background 0.15s, color 0.15s;
-  border: 1px solid transparent;
-}
-
-.link:hover {
-  background: #162535;
-  color: #c8e6f5;
-}
-
-.linkActive {
-  background: #1a3d56;
-  color: #e8f4f8;
-  border-color: #2a6080;
-}
 
 /* ── Backend status badge ──────────────────────────────── */
 .status {

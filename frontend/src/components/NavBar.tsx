@@ -36,27 +36,6 @@ export default function NavBar({ backendStatus }: NavBarProps) {
         <span className={styles.brandSub}>Pune Digital Twin</span>
       </div>
 
-      {/* View toggle */}
-      <div className={styles.links}>
-        <NavLink
-          to="/"
-          end
-          className={({ isActive }) =>
-            `${styles.link} ${isActive ? styles.linkActive : ''}`
-          }
-        >
-          Citizen View
-        </NavLink>
-        <NavLink
-          to="/planner"
-          className={({ isActive }) =>
-            `${styles.link} ${isActive ? styles.linkActive : ''}`
-          }
-        >
-          Planner View
-        </NavLink>
-      </div>
-
       {/* Backend connectivity indicator */}
       <div className={`${styles.status} ${statusClass}`}>{statusLabel}</div>
     </nav>
