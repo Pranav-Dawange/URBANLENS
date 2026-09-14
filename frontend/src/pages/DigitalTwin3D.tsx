@@ -39,6 +39,11 @@ import {
 } from 'cesium';
 import 'cesium/Build/CesiumUnminified/Widgets/widgets.css';
 import * as turf from '@turf/turf';
+import { 
+  Thermometer, Flame, Leaf, Building2, Users, LayoutGrid, 
+  MapPin, Target, Map, Search, FlaskConical, Scale, 
+  TrendingUp, BarChart3, Bot
+} from 'lucide-react';
 
 import { getBuildings3D, getWardsGeoJson, postChat, getWards } from '../api/api';
 import type { BuildingProperties, Ward } from '../api/api';
@@ -488,7 +493,7 @@ export default function DigitalTwin3D() {
       <section className={styles.topMetricsRow}>
         <div className={styles.kpiCard}>
           <div className={styles.kpiIconWrap} style={{ background: '#fee2e2', color: '#ef4444' }}>
-            🌡
+            <Thermometer size={22} strokeWidth={2.5} />
           </div>
           <div>
             <div className={styles.kpiVal}>{avgLst !== null ? `${avgLst} °C` : '...'}</div>
@@ -503,7 +508,7 @@ export default function DigitalTwin3D() {
           style={{ cursor: hottestWard ? 'pointer' : 'default' }}
         >
           <div className={styles.kpiIconWrap} style={{ background: '#ffedd5', color: '#f97316' }}>
-            🔥
+            <Flame size={22} strokeWidth={2.5} />
           </div>
           <div>
             <div className={styles.kpiVal}>
@@ -518,7 +523,7 @@ export default function DigitalTwin3D() {
 
         <div className={styles.kpiCard}>
           <div className={styles.kpiIconWrap} style={{ background: '#dcfce7', color: '#16a34a' }}>
-            🍃
+            <Leaf size={22} strokeWidth={2.5} />
           </div>
           <div>
             <div className={styles.kpiVal}>{avgNdvi !== null ? avgNdvi : '...'}</div>
@@ -529,7 +534,7 @@ export default function DigitalTwin3D() {
 
         <div className={styles.kpiCard}>
           <div className={styles.kpiIconWrap} style={{ background: '#e0f2fe', color: '#0284c7' }}>
-            🏢
+            <Building2 size={22} strokeWidth={2.5} />
           </div>
           <div>
             <div className={styles.kpiVal}>{avgNdbi !== null ? avgNdbi : '...'}</div>
@@ -540,7 +545,7 @@ export default function DigitalTwin3D() {
 
         <div className={styles.kpiCard}>
           <div className={styles.kpiIconWrap} style={{ background: '#f1f5f9', color: '#475569' }}>
-            👥
+            <Users size={22} strokeWidth={2.5} />
           </div>
           <div>
             <div className={styles.kpiVal}>
@@ -560,7 +565,7 @@ export default function DigitalTwin3D() {
 
         <div className={styles.kpiCard}>
           <div className={styles.kpiIconWrap} style={{ background: '#fef3c7', color: '#d97706' }}>
-            🧱
+            <LayoutGrid size={22} strokeWidth={2.5} />
           </div>
           <div>
             <div className={styles.kpiVal}>Built-up</div>
@@ -660,7 +665,7 @@ export default function DigitalTwin3D() {
             <div className={styles.bannerSkyline} />
             <div className={styles.inspectorLocation}>
               <div className={styles.locName}>
-                <span>📍</span>{' '}
+                <MapPin size={16} style={{ marginRight: '4px' }} />{' '}
                 {selectedWard ? cleanWardName(selectedWard.ward_name) : 'Select a Ward'}
               </div>
               <div className={styles.locSub}>
@@ -697,7 +702,7 @@ export default function DigitalTwin3D() {
                 <>
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <span>🌡</span> Predicted LST
+                      <Thermometer size={16} /> Predicted LST
                     </div>
                     <div className={styles.statRight}>
                       <span
@@ -712,7 +717,7 @@ export default function DigitalTwin3D() {
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <span>🍃</span> NDVI (Vegetation)
+                      <Leaf size={16} /> NDVI (Vegetation)
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>{round2(selectedWard.mean_ndvi)}</span>
@@ -728,7 +733,7 @@ export default function DigitalTwin3D() {
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <span>🏢</span> NDBI (Built-up)
+                      <Building2 size={16} /> NDBI (Built-up)
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>{round2(selectedWard.mean_ndbi)}</span>
@@ -744,7 +749,7 @@ export default function DigitalTwin3D() {
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <span>👥</span> Population Density
+                      <Users size={16} /> Population Density
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>
@@ -755,7 +760,7 @@ export default function DigitalTwin3D() {
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <span>🎯</span> Priority Score
+                      <Target size={16} /> Priority Score
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>
@@ -766,7 +771,7 @@ export default function DigitalTwin3D() {
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <span>🗺</span> Area
+                      <Map size={16} /> Area
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>{formatArea(selectedWard.pixel_count)} km²</span>
@@ -840,10 +845,10 @@ export default function DigitalTwin3D() {
           {/* Action Buttons */}
           <div className={styles.actionBtnRow}>
             <button className={styles.btnPrimary} onClick={() => setExplainOpen(true)}>
-              <span>🔍</span> Why is it hot?
+              <Search size={16} style={{ marginRight: '6px' }} /> Why is it hot?
             </button>
             <button className={styles.btnGreen} onClick={() => setSimOpen(true)}>
-              <span>🧪</span> What-if Simulation
+              <FlaskConical size={16} style={{ marginRight: '6px' }} /> What-if Simulation
             </button>
             <button
               className={styles.btnOutline}
@@ -853,7 +858,7 @@ export default function DigitalTwin3D() {
                 if (alt) flyToWard(alt);
               }}
             >
-              <span>⚖️</span> Compare
+              <Scale size={16} style={{ marginRight: '6px' }} /> Compare
             </button>
           </div>
         </div>
@@ -865,7 +870,7 @@ export default function DigitalTwin3D() {
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <span>🔥</span> {showAllWards ? `All ${wardsData.length} Wards` : 'Top 5 Hottest Areas'}
+              <Flame size={18} color="#ef4444" /> {showAllWards ? `All ${wardsData.length} Wards` : 'Top 5 Hottest Areas'}
             </div>
             <span
               className={styles.cardAction}
@@ -917,7 +922,7 @@ export default function DigitalTwin3D() {
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <span>📈</span> Land Cover Composition (Pune)
+              <TrendingUp size={18} color="#3b82f6" /> Land Cover Composition (Pune)
             </div>
           </div>
 
@@ -962,7 +967,7 @@ export default function DigitalTwin3D() {
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <span>📊</span> Average Metrics by Area Type
+              <BarChart3 size={18} color="#8b5cf6" /> Average Metrics by Area Type
             </div>
           </div>
 
@@ -1018,7 +1023,7 @@ export default function DigitalTwin3D() {
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <span>🤖</span> Ask UrbanLensAI
+              <Bot size={18} color="#10b981" /> Ask UrbanLensAI
             </div>
           </div>
 
