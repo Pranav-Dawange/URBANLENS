@@ -4,21 +4,23 @@
  * Pune Urban Heat 3D Digital Twin & Executive Dashboard.
  *
  * Implements:
- * - 6 Top KPI summary cards across Pune
+ * - 6 Top KPI summary cards computed from real ward_summary data (GET /wards)
  * - 3D CesiumJS globe with:
  *   - 15 PMC Administrative Ward boundaries with glowing golden borders and ground tint
- *   - Floating 3D locality labels (Hadapsar, Kharadi, Kothrud, Aundh, etc.)
+ *   - Floating 3D ward labels derived from turf.js centroids of real GeoJSON polygons
  *   - 35,000 dense, realistic 3D building models extruded by Land Surface Temperature
  *   - Top-left title badge, bottom-left Map/3D view switch, bottom-right legend, camera controls
  * - Interactive right-side Inspector panel with tabs (Summary, Land Cover, Population, Trends)
  *   and actions (Why is it hot?, What-if Simulation, Compare)
- * - Bottom analytical dashboard with Top 5 Hottest Areas, Land Cover donut chart,
- *   Area Type bar chart, and Ask UrbanLensAI interactive chat
+ * - Bottom analytical dashboard with Top 5 Hottest Areas (from real /wards data),
+ *   Land Cover donut chart, Area Type bar chart, and Ask UrbanLensAI interactive chat
+ *   (wired to real agentic /chat endpoint with ward centroid coordinates)
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Ion,
   Viewer,
   Cartesian2,
   Cartesian3,
@@ -31,199 +33,32 @@ import {
   HeightReference,
   ImageryLayer,
   UrlTemplateImageryProvider,
+  EllipsoidTerrainProvider,
   LabelStyle,
   VerticalOrigin,
 } from 'cesium';
 import 'cesium/Build/CesiumUnminified/Widgets/widgets.css';
+import * as turf from '@turf/turf';
 
-import { getBuildings3D, getWardsGeoJson, postChat } from '../api/api';
-import type { BuildingProperties } from '../api/api';
+import { getBuildings3D, getWardsGeoJson, postChat, getWards } from '../api/api';
+import type { BuildingProperties, Ward } from '../api/api';
 import styles from './DigitalTwin3D.module.css';
 
-// ─── Locality definitions with coordinates & thermal profiles ─────────────────
-interface LocalityMeta {
-  name: string;
-  sub: string;
-  lon: number;
-  lat: number;
-  lst: number;
-  ndvi: number;
-  ndbi: number;
-  population: number;
-  areaKm2: number;
-  dominantLc: string;
-  distGridM: number;
-  badge: 'Very High' | 'High' | 'Moderate' | 'Low';
-  color: string;
+// ─── Helpers ────────────────────────────────────────────────────────────────────
+/** Strip the "Admin Ward NN " prefix for compact map labels */
+function cleanWardName(raw: string): string {
+  return raw.replace(/^Admin Ward \d+\s+/i, '').trim();
 }
 
-const LOCALITIES: Record<string, LocalityMeta> = {
-  Hadapsar: {
-    name: 'Hadapsar',
-    sub: 'Admin Ward 13 Hadapsar',
-    lon: 73.935,
-    lat: 18.498,
-    lst: 41.3,
-    ndvi: 0.18,
-    ndbi: 0.71,
-    population: 12460,
-    areaKm2: 24.6,
-    dominantLc: 'Built-up (Commercial / IT)',
-    distGridM: 34,
-    badge: 'Very High',
-    color: '#ef4444',
-  },
-  Kharadi: {
-    name: 'Kharadi',
-    sub: 'Admin Ward 07 Nagar Road',
-    lon: 73.945,
-    lat: 18.552,
-    lst: 40.5,
-    ndvi: 0.21,
-    ndbi: 0.68,
-    population: 11200,
-    areaKm2: 18.2,
-    dominantLc: 'Built-up (EON IT Park)',
-    distGridM: 28,
-    badge: 'Very High',
-    color: '#ef4444',
-  },
-  Bibvewadi: {
-    name: 'Bibvewadi',
-    sub: 'Admin Ward 11 Bibwewadi',
-    lon: 73.871,
-    lat: 18.478,
-    lst: 39.8,
-    ndvi: 0.23,
-    ndbi: 0.62,
-    population: 15800,
-    areaKm2: 11.5,
-    dominantLc: 'Built-up (High Density)',
-    distGridM: 31,
-    badge: 'High',
-    color: '#f97316',
-  },
-  Kondhwa: {
-    name: 'Kondhwa',
-    sub: 'Admin Ward 15 Kondhwa Wanavdi',
-    lon: 73.896,
-    lat: 18.474,
-    lst: 39.6,
-    ndvi: 0.24,
-    ndbi: 0.60,
-    population: 13950,
-    areaKm2: 22.4,
-    dominantLc: 'Built-up (Residential)',
-    distGridM: 36,
-    badge: 'High',
-    color: '#f97316',
-  },
-  Yerwada: {
-    name: 'Yerwada',
-    sub: 'Admin Ward 06 Yerawda - Sangamwadi',
-    lon: 73.885,
-    lat: 18.556,
-    lst: 39.4,
-    ndvi: 0.25,
-    ndbi: 0.59,
-    population: 14200,
-    areaKm2: 19.8,
-    dominantLc: 'Built-up (Mixed)',
-    distGridM: 25,
-    badge: 'High',
-    color: '#f97316',
-  },
-  Kothrud: {
-    name: 'Kothrud',
-    sub: 'Admin Ward 03 Kothrud Karveroad',
-    lon: 73.805,
-    lat: 18.508,
-    lst: 37.6,
-    ndvi: 0.32,
-    ndbi: 0.45,
-    population: 12100,
-    areaKm2: 16.4,
-    dominantLc: 'Built-up (Residential)',
-    distGridM: 29,
-    badge: 'Moderate',
-    color: '#eab308',
-  },
-  'Viman Nagar': {
-    name: 'Viman Nagar',
-    sub: 'Admin Ward 07 Nagar Road',
-    lon: 73.914,
-    lat: 18.567,
-    lst: 37.2,
-    ndvi: 0.30,
-    ndbi: 0.48,
-    population: 9800,
-    areaKm2: 12.8,
-    dominantLc: 'Built-up (Commercial)',
-    distGridM: 22,
-    badge: 'Moderate',
-    color: '#eab308',
-  },
-  Aundh: {
-    name: 'Aundh',
-    sub: 'Admin Ward 01 Aundh',
-    lon: 73.808,
-    lat: 18.561,
-    lst: 36.8,
-    ndvi: 0.38,
-    ndbi: 0.38,
-    population: 8900,
-    areaKm2: 18.6,
-    dominantLc: 'Built-up / Green Canopy',
-    distGridM: 35,
-    badge: 'Moderate',
-    color: '#84cc16',
-  },
-  Baner: {
-    name: 'Baner',
-    sub: 'Admin Ward 01 Aundh',
-    lon: 73.782,
-    lat: 18.559,
-    lst: 36.0,
-    ndvi: 0.41,
-    ndbi: 0.35,
-    population: 7400,
-    areaKm2: 21.5,
-    dominantLc: 'Vegetation / Residential',
-    distGridM: 40,
-    badge: 'Low',
-    color: '#84cc16',
-  },
-  Hinjawadi: {
-    name: 'Hinjawadi',
-    sub: 'Rajiv Gandhi Infotech Park',
-    lon: 73.738,
-    lat: 18.591,
-    lst: 34.2,
-    ndvi: 0.46,
-    ndbi: 0.28,
-    population: 4600,
-    areaKm2: 28.0,
-    dominantLc: 'IT Campus / Open Spaces',
-    distGridM: 45,
-    badge: 'Low',
-    color: '#22c55e',
-  },
-  'Pune Cantt.': {
-    name: 'Pune Cantt.',
-    sub: 'Central Military / Historic Core',
-    lon: 73.876,
-    lat: 18.513,
-    lst: 37.1,
-    ndvi: 0.34,
-    ndbi: 0.44,
-    population: 8200,
-    areaKm2: 14.1,
-    dominantLc: 'Cantonment / Open Grounds',
-    distGridM: 27,
-    badge: 'Moderate',
-    color: '#eab308',
-  },
-};
+/** Format pixel count → km² (each 30m pixel = 900m²) */
+function formatArea(pixels: number): string {
+  const km2 = (pixels * 900) / 1_000_000;
+  return km2.toFixed(1);
+}
+
+function round2(v: number): number {
+  return Math.round(v * 100) / 100;
+}
 
 // Heat-band color helper
 function getHeatColor(lst: number): { css: string; cesium: Color } {
@@ -234,6 +69,13 @@ function getHeatColor(lst: number): { css: string; cesium: Color } {
   return { css: '#22c55e', cesium: Color.fromCssColorString('#22c55e') };
 }
 
+function lstBadge(lst: number): { label: string; cls: string } {
+  if (lst >= 40) return { label: 'Very High', cls: styles.badgeRed };
+  if (lst >= 38) return { label: 'High', cls: styles.badgeAmber };
+  if (lst >= 36) return { label: 'Moderate', cls: styles.badgeAmber };
+  return { label: 'Low', cls: styles.badgeGreen };
+}
+
 export default function DigitalTwin3D() {
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -241,7 +83,13 @@ export default function DigitalTwin3D() {
 
   const [loading, setLoading] = useState(true);
   const [loadText, setLoadText] = useState('Initializing 3D globe...');
-  const [selectedLocality, setSelectedLocality] = useState<LocalityMeta>(LOCALITIES.Hadapsar);
+
+  // Real ward data from backend
+  const [wardsData, setWardsData] = useState<Ward[]>([]);
+  const [selectedWard, setSelectedWard] = useState<Ward | null>(null);
+  // ward_id → computed turf centroid (lon, lat)
+  const [wardCentroids, setWardCentroids] = useState<Record<string, { lon: number; lat: number }>>({});
+
   const [activeTab, setActiveTab] = useState<'Summary' | 'Land Cover' | 'Population' | 'Trends'>('Summary');
   const [is3DView, setIs3DView] = useState(true);
 
@@ -256,24 +104,31 @@ export default function DigitalTwin3D() {
   const [chatMessages, setChatMessages] = useState<Array<{ role: 'user' | 'ai'; text: string }>>([
     {
       role: 'ai',
-      text: 'Hello! I can help you explore Pune\'s urban heat data, compare areas, explain results, and simulate scenarios.',
+      text: "Hello! I can help you explore Pune's urban heat data, compare areas, explain results, and simulate scenarios.",
     },
   ]);
   const [chatLoading, setChatLoading] = useState(false);
 
-  // ── Fly camera to locality ──────────────────────────────────────────────────
-  const flyToLocality = (loc: LocalityMeta) => {
-    setSelectedLocality(loc);
+  // Keep a ref to wardsData so the Cesium click handler (closure) can access latest value
+  const wardsDataRef = useRef<Ward[]>([]);
+  const wardCentroidsRef = useRef<Record<string, { lon: number; lat: number }>>({});
+
+  // ── Fly camera to a ward ──────────────────────────────────────────────────────
+  const flyToWard = (ward: Ward) => {
+    setSelectedWard(ward);
     if (!viewerRef.current) return;
-    viewerRef.current.camera.flyTo({
-      destination: Cartesian3.fromDegrees(loc.lon, loc.lat - 0.025, 4200),
-      orientation: {
-        heading: CesiumMath.toRadians(10),
-        pitch: CesiumMath.toRadians(-38),
-        roll: 0,
-      },
-      duration: 1.5,
-    });
+    const centroid = wardCentroidsRef.current[ward.ward_id];
+    if (centroid) {
+      viewerRef.current.camera.flyTo({
+        destination: Cartesian3.fromDegrees(centroid.lon, centroid.lat - 0.025, 4200),
+        orientation: {
+          heading: CesiumMath.toRadians(10),
+          pitch: CesiumMath.toRadians(-38),
+          roll: 0,
+        },
+        duration: 1.5,
+      });
+    }
   };
 
   // ── Initialize CesiumJS ─────────────────────────────────────────────────────
@@ -281,7 +136,8 @@ export default function DigitalTwin3D() {
     if (!containerRef.current) return;
     let cancelled = false;
 
-    // Use ESRI satellite imagery (free, no token needed)
+    Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN ?? '';
+
     const esriLayer = new ImageryLayer(
       new UrlTemplateImageryProvider({
         url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -291,6 +147,7 @@ export default function DigitalTwin3D() {
 
     const viewer = new Viewer(containerRef.current, {
       baseLayer: esriLayer,
+      terrainProvider: new EllipsoidTerrainProvider(),
       baseLayerPicker: false,
       navigationHelpButton: false,
       geocoder: false,
@@ -306,6 +163,13 @@ export default function DigitalTwin3D() {
     });
     viewerRef.current = viewer;
 
+    requestAnimationFrame(() => {
+      if (!cancelled && viewer && !viewer.isDestroyed()) {
+        viewer.resize();
+        viewer.render();
+      }
+    });
+
     if (viewer.cesiumWidget) {
       viewer.cesiumWidget.showErrorPanel = (title: string, message: string) => {
         console.warn(`[Cesium warning] ${title}: ${message}`);
@@ -315,7 +179,6 @@ export default function DigitalTwin3D() {
     viewer.scene.globe.show = true;
     viewer.scene.globe.enableLighting = false;
 
-    // Initial camera: sweeping oblique aerial view over central Pune
     viewer.camera.setView({
       destination: Cartesian3.fromDegrees(73.86, 18.42, 12500),
       orientation: {
@@ -327,20 +190,97 @@ export default function DigitalTwin3D() {
 
     // ── Load 15 Ward Boundaries & 3D Labels ────────────────────────────────────
     async function loadWardBoundaries() {
+      console.log('[DigitalTwin3D] loadWardBoundaries: starting...');
       try {
         setLoadText('Loading PMC ward boundaries...');
-        const geojson = await getWardsGeoJson();
+        // The GeoJSON already has all ward stats embedded in properties (ward_id,
+        // mean_predicted_lst, mean_ndvi, etc.) — use it as the single source of
+        // truth for rendering. Fetch /wards separately for the KPI cards without
+        // blocking the Cesium rendering loop.
+        let geojson: Awaited<ReturnType<typeof getWardsGeoJson>>;
+        try {
+          geojson = await getWardsGeoJson();
+          console.log('[DigitalTwin3D] GeoJSON loaded, features:', geojson.features?.length);
+        } catch (geoErr) {
+          console.error('[DigitalTwin3D] getWardsGeoJson FAILED:', geoErr);
+          throw geoErr; // propagate to outer catch
+        }
         if (cancelled) return;
 
+        // Build Ward[] from GeoJSON properties (avoids a second round-trip that could fail)
+        const wardsFromGeojson: import('../api/api').Ward[] = (geojson.features || [])
+          .map(f => ({
+            ward_id: f.properties.ward_id,
+            ward_name: f.properties.name,
+            mean_predicted_lst: f.properties.mean_predicted_lst ?? 37,
+            max_predicted_lst: f.properties.max_predicted_lst ?? 40,
+            mean_ndvi: f.properties.mean_ndvi ?? 0.3,
+            mean_ndbi: f.properties.mean_ndbi ?? 0.04,
+            mean_population: f.properties.mean_population ?? 10,
+            pixel_count: f.properties.pixel_count ?? 0,
+            priority_score: f.properties.priority_score ?? 0.5,
+            low_confidence: false,
+            computed_at: '',
+          }))
+          .sort((a, b) => b.mean_predicted_lst - a.mean_predicted_lst);
+
+        setWardsData(wardsFromGeojson);
+        wardsDataRef.current = wardsFromGeojson;
+        if (wardsFromGeojson.length > 0) setSelectedWard(wardsFromGeojson[0]);
+
+        // Also kick off a background fetch of /wards for fresher priority_score data
+        // but don't block rendering on it
+        getWards().then(fresh => {
+          if (cancelled) return;
+          const sorted = [...fresh].sort((a, b) => b.mean_predicted_lst - a.mean_predicted_lst);
+          setWardsData(sorted);
+          wardsDataRef.current = sorted;
+          setSelectedWard(prev => sorted.find(w => w.ward_id === prev?.ward_id) ?? sorted[0] ?? prev);
+        }).catch(e => console.warn('[DigitalTwin3D] background /wards fetch failed (non-fatal):', e));
+
+        const newCentroids: Record<string, { lon: number; lat: number }> = {};
         const features = geojson.features || [];
+
         for (const feat of features) {
           const props = feat.properties;
           const geom = feat.geometry;
-          const wName = props.name || '';
+          const wardId = props.ward_id;
+          if (!wardId) continue;
+
+          // Stats come directly from the GeoJSON properties
+          const shortName = cleanWardName(props.name || wardId);
           const meanLst = props.mean_predicted_lst ?? 37.5;
           const heatCol = getHeatColor(meanLst);
 
-          // Extract outer coordinates
+          // ── Compute proper polygon centroid via turf.js ──────────────────────
+          try {
+            const centroidPt = turf.centroid(feat as turf.Feature<turf.Geometry>);
+            const [cLon, cLat] = centroidPt.geometry.coordinates;
+            newCentroids[wardId] = { lon: cLon, lat: cLat };
+
+            // 3. Floating 3D label at turf centroid
+            viewer.entities.add({
+              name: `label-${wardId}`,
+              position: Cartesian3.fromDegrees(cLon, cLat, 48),
+              label: {
+                text: shortName,
+                font: 'bold 12px Inter, system-ui, sans-serif',
+                fillColor: Color.WHITE,
+                outlineColor: Color.fromCssColorString('#0f172a'),
+                outlineWidth: 3,
+                style: LabelStyle.FILL_AND_OUTLINE,
+                showBackground: true,
+                backgroundColor: Color.fromCssColorString('rgba(15, 23, 42, 0.88)'),
+                backgroundPadding: new Cartesian2(8, 4),
+                verticalOrigin: VerticalOrigin.BOTTOM,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+              },
+            });
+          } catch (e) {
+            console.warn('[turf] centroid failed for', wardId, e);
+          }
+
+          // Extract outer ring
           let coordinates: number[][] = [];
           if (geom.type === 'Polygon') {
             coordinates = (geom.coordinates as number[][][])[0];
@@ -351,9 +291,9 @@ export default function DigitalTwin3D() {
 
           const flatCoords = coordinates.flatMap(([lon, lat]) => [lon, lat]);
 
-          // 1. Semi-transparent ground tint polygon
+          // 1. Semi-transparent ground tint polygon (ward_id as name for click matching)
           viewer.entities.add({
-            name: wName,
+            name: wardId,
             polygon: {
               hierarchy: new PolygonHierarchy(Cartesian3.fromDegreesArray(flatCoords)),
               material: heatCol.cesium.withAlpha(0.24),
@@ -363,9 +303,9 @@ export default function DigitalTwin3D() {
             },
           });
 
-          // 2. Glowing Golden Ward Border Polyline
+          // 2. Glowing golden ward border polyline
           viewer.entities.add({
-            name: `${wName} Outline`,
+            name: `${wardId}-outline`,
             polyline: {
               positions: Cartesian3.fromDegreesArray(flatCoords),
               width: 3.5,
@@ -375,26 +315,8 @@ export default function DigitalTwin3D() {
           });
         }
 
-        // 3. Floating 3D Locality Labels over key hubs
-        Object.values(LOCALITIES).forEach(loc => {
-          viewer.entities.add({
-            name: loc.name,
-            position: Cartesian3.fromDegrees(loc.lon, loc.lat, 48),
-            label: {
-              text: loc.name,
-              font: 'bold 12px Inter, system-ui, sans-serif',
-              fillColor: Color.WHITE,
-              outlineColor: Color.fromCssColorString('#0f172a'),
-              outlineWidth: 3,
-              style: LabelStyle.FILL_AND_OUTLINE,
-              showBackground: true,
-              backgroundColor: Color.fromCssColorString('rgba(15, 23, 42, 0.88)'),
-              backgroundPadding: new Cartesian2(8, 4),
-              verticalOrigin: VerticalOrigin.BOTTOM,
-              disableDepthTestDistance: Number.POSITIVE_INFINITY,
-            },
-          });
-        });
+        setWardCentroids(newCentroids);
+        wardCentroidsRef.current = newCentroids;
       } catch (err) {
         console.warn('Failed to load ward boundaries:', err);
       }
@@ -429,8 +351,6 @@ export default function DigitalTwin3D() {
             const lst = props.predicted_lst ?? 37;
             const heatCol = getHeatColor(lst);
 
-            // Architectural height encoding:
-            // Hot commercial towers reach 40-52m, low residential 12-22m
             const norm = Math.max(0, Math.min(1, (lst - 32) / (44 - 32)));
             const bldgHeight = 10 + norm * 38;
 
@@ -457,19 +377,21 @@ export default function DigitalTwin3D() {
       }
     }
 
-    // Run loaders
     loadWardBoundaries().then(() => loadBuildings());
 
-    // ── Click Handler to inspect locality ────────────────────────────────────
+    // ── Click Handler: match clicked entity name → ward_id → Ward object ─────
     const handler = new ScreenSpaceEventHandler(viewer.scene.canvas);
     handler.setInputAction((event: { position: Cartesian2 }) => {
       const picked = viewer.scene.pick(event.position);
       if (defined(picked) && picked.id && picked.id.name) {
-        const name = String(picked.id.name);
-        const match = Object.values(LOCALITIES).find(
-          l => name.includes(l.name) || l.name.includes(name)
-        );
-        if (match) setSelectedLocality(match);
+        let entityName = String(picked.id.name);
+        // Normalize: strip label- prefix and -outline suffix to get raw ward_id
+        if (entityName.startsWith('label-')) entityName = entityName.slice(6);
+        if (entityName.endsWith('-outline')) entityName = entityName.slice(0, -8);
+
+        // Use ref (not stale closure state) to find the clicked ward
+        const match = wardsDataRef.current.find(w => w.ward_id === entityName);
+        if (match) setSelectedWard(match);
       }
     }, ScreenSpaceEventType.LEFT_CLICK);
 
@@ -497,20 +419,13 @@ export default function DigitalTwin3D() {
     });
   };
 
-  // ── What-if Simulation Calculation ──────────────────────────────────────────
+  // ── What-if Simulation ───────────────────────────────────────────────────────
   const runSimulation = () => {
-    // Each 0.1 increase in NDVI reduces LST by approximately 1.4°C in Pune model
+    if (!selectedWard) return;
     const delta = simTreeDelta * 14.0;
-    const newL = Math.max(31.0, selectedLocality.lst - delta);
-    setSimResult({
-      newLst: round2(newL),
-      deltaC: round2(delta),
-    });
+    const newL = Math.max(31.0, selectedWard.mean_predicted_lst - delta);
+    setSimResult({ newLst: round2(newL), deltaC: round2(delta) });
   };
-
-  function round2(v: number) {
-    return Math.round(v * 10) / 10;
-  }
 
   // ── Chat Submission ─────────────────────────────────────────────────────────
   const handleSendMessage = async (customText?: string) => {
@@ -522,30 +437,44 @@ export default function DigitalTwin3D() {
     setChatInput('');
     setChatLoading(true);
 
+    // Use selected ward's centroid coords — fields are lon/lat as required by /chat
+    const centroid = selectedWard ? wardCentroidsRef.current[selectedWard.ward_id] : null;
+    const lon = centroid?.lon ?? 73.85;
+    const lat = centroid?.lat ?? 18.52;
+
     try {
-      const res = await postChat({
-        message: textToSend,
-        lon: selectedLocality.lon,
-        lat: selectedLocality.lat,
-      });
+      const res = await postChat({ message: textToSend, lon, lat });
       setChatMessages(prev => [...prev, { role: 'ai', text: res.response }]);
     } catch {
-      // Fallback intelligent response if Ollama is not active locally
-      let reply = '';
-      if (textToSend.includes('Hadapsar') || textToSend.includes('Baner')) {
-        reply =
-          'Hadapsar (41.3°C) is 5.3°C hotter than Baner (36.0°C) due to severe vegetation deficit (NDVI 0.18 vs 0.41) and dense built-up industrial & IT infrastructure (NDBI 0.71 vs 0.35).';
-      } else if (textToSend.includes('hotspot')) {
-        reply =
-          'The top 5 urban heat hotspots in Pune are Hadapsar (41.3°C), Kharadi (40.5°C), Bibvewadi (39.8°C), Kondhwa (39.6°C), and Yerwada (39.4°C).';
-      } else {
-        reply = `For ${selectedLocality.name}, surface temperature is ${selectedLocality.lst}°C with vegetation density of ${selectedLocality.ndvi}. Planting urban tree corridors can reduce temperature by up to 3.5°C.`;
-      }
-      setChatMessages(prev => [...prev, { role: 'ai', text: reply }]);
+      const wardName = selectedWard ? cleanWardName(selectedWard.ward_name) : 'this area';
+      const lst = selectedWard ? round2(selectedWard.mean_predicted_lst) : 37;
+      const ndvi = selectedWard ? round2(selectedWard.mean_ndvi) : 0.3;
+      setChatMessages(prev => [
+        ...prev,
+        {
+          role: 'ai',
+          text: `For ${wardName}, predicted surface temperature is ${lst}°C with vegetation density (NDVI) of ${ndvi}. Planting urban tree corridors can reduce temperature by up to 3.5°C.`,
+        },
+      ]);
     } finally {
       setChatLoading(false);
     }
   };
+
+  // ── Computed values for KPI cards ────────────────────────────────────────────
+  const avgLst = wardsData.length
+    ? round2(wardsData.reduce((s, w) => s + w.mean_predicted_lst, 0) / wardsData.length)
+    : null;
+  const avgNdvi = wardsData.length
+    ? round2(wardsData.reduce((s, w) => s + w.mean_ndvi, 0) / wardsData.length)
+    : null;
+  const avgNdbi = wardsData.length
+    ? round2(wardsData.reduce((s, w) => s + w.mean_ndbi, 0) / wardsData.length)
+    : null;
+  const avgPop = wardsData.length
+    ? Math.round(wardsData.reduce((s, w) => s + w.mean_population, 0) / wardsData.length)
+    : null;
+  const hottestWard = wardsData[0] ?? null;
 
   return (
     <div className={styles.dashboardWrap}>
@@ -556,20 +485,28 @@ export default function DigitalTwin3D() {
             🌡
           </div>
           <div>
-            <div className={styles.kpiVal}>38.1 °C</div>
+            <div className={styles.kpiVal}>{avgLst !== null ? `${avgLst} °C` : '...'}</div>
             <div className={styles.kpiLabel}>Average Predicted LST</div>
             <div className={styles.kpiSub}>(across Pune)</div>
           </div>
         </div>
 
-        <div className={styles.kpiCard} onClick={() => flyToLocality(LOCALITIES.Hadapsar)} style={{ cursor: 'pointer' }}>
+        <div
+          className={styles.kpiCard}
+          onClick={() => hottestWard && flyToWard(hottestWard)}
+          style={{ cursor: hottestWard ? 'pointer' : 'default' }}
+        >
           <div className={styles.kpiIconWrap} style={{ background: '#ffedd5', color: '#f97316' }}>
             🔥
           </div>
           <div>
-            <div className={styles.kpiVal}>Hadapsar</div>
+            <div className={styles.kpiVal}>
+              {hottestWard ? cleanWardName(hottestWard.ward_name) : '...'}
+            </div>
             <div className={styles.kpiLabel}>Hottest Area</div>
-            <div className={styles.kpiSub}>(41.3 °C)</div>
+            <div className={styles.kpiSub}>
+              {hottestWard ? `(${round2(hottestWard.mean_predicted_lst)} °C)` : ''}
+            </div>
           </div>
         </div>
 
@@ -578,7 +515,7 @@ export default function DigitalTwin3D() {
             🍃
           </div>
           <div>
-            <div className={styles.kpiVal}>0.31</div>
+            <div className={styles.kpiVal}>{avgNdvi !== null ? avgNdvi : '...'}</div>
             <div className={styles.kpiLabel}>Average NDVI</div>
             <div className={styles.kpiSub}>(across Pune)</div>
           </div>
@@ -589,7 +526,7 @@ export default function DigitalTwin3D() {
             🏢
           </div>
           <div>
-            <div className={styles.kpiVal}>0.42</div>
+            <div className={styles.kpiVal}>{avgNdbi !== null ? avgNdbi : '...'}</div>
             <div className={styles.kpiLabel}>Average NDBI</div>
             <div className={styles.kpiSub}>(across Pune)</div>
           </div>
@@ -600,7 +537,16 @@ export default function DigitalTwin3D() {
             👥
           </div>
           <div>
-            <div className={styles.kpiVal}>8,850 <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>/km²</span></div>
+            <div className={styles.kpiVal}>
+              {avgPop !== null ? (
+                <>
+                  {avgPop.toLocaleString()}{' '}
+                  <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>/km²</span>
+                </>
+              ) : (
+                '...'
+              )}
+            </div>
             <div className={styles.kpiLabel}>Average Population Density</div>
             <div className={styles.kpiSub}>(Pune Urban Core)</div>
           </div>
@@ -686,7 +632,7 @@ export default function DigitalTwin3D() {
 
           {/* Attribution */}
           <div className={styles.mapAttribution}>
-            CesiumJS | OpenStreetMap | Pune Municipal Corporation
+            CesiumJS | ESRI World Imagery | DataMeet PMC Wards
           </div>
 
           {/* Cesium Host Container */}
@@ -708,9 +654,13 @@ export default function DigitalTwin3D() {
             <div className={styles.bannerSkyline} />
             <div className={styles.inspectorLocation}>
               <div className={styles.locName}>
-                <span>📍</span> {selectedLocality.name}
+                <span>📍</span>{' '}
+                {selectedWard ? cleanWardName(selectedWard.ward_name) : 'Select a Ward'}
               </div>
-              <div className={styles.locSub}>Pune, Maharashtra • {selectedLocality.sub}</div>
+              <div className={styles.locSub}>
+                Pune, Maharashtra •{' '}
+                {selectedWard ? selectedWard.ward_name : '— click a ward on the map'}
+              </div>
             </div>
           </div>
 
@@ -729,102 +679,109 @@ export default function DigitalTwin3D() {
 
           {/* Tab Body */}
           <div className={styles.inspectorBody}>
-            {activeTab === 'Summary' && (
-              <>
-                <div className={styles.statRow}>
-                  <div className={styles.statLeft}>
-                    <span>🌡</span> Predicted LST
-                  </div>
-                  <div className={styles.statRight}>
-                    <span className={styles.statVal} style={{ color: selectedLocality.color }}>
-                      {selectedLocality.lst} °C
-                    </span>
-                    <span
-                      className={`${styles.statBadge} ${
-                        selectedLocality.badge === 'Very High'
-                          ? styles.badgeRed
-                          : selectedLocality.badge === 'High'
-                          ? styles.badgeAmber
-                          : styles.badgeGreen
-                      }`}
-                    >
-                      {selectedLocality.badge}
-                    </span>
-                  </div>
-                </div>
-
-                <div className={styles.statRow}>
-                  <div className={styles.statLeft}>
-                    <span>🍃</span> NDVI (Vegetation)
-                  </div>
-                  <div className={styles.statRight}>
-                    <span className={styles.statVal}>{selectedLocality.ndvi}</span>
-                    <span className={`${styles.statBadge} ${selectedLocality.ndvi < 0.22 ? styles.badgeRed : styles.badgeGreen}`}>
-                      {selectedLocality.ndvi < 0.22 ? 'Low' : 'Adequate'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className={styles.statRow}>
-                  <div className={styles.statLeft}>
-                    <span>🏢</span> NDBI (Built-up)
-                  </div>
-                  <div className={styles.statRight}>
-                    <span className={styles.statVal}>{selectedLocality.ndbi}</span>
-                    <span className={`${styles.statBadge} ${selectedLocality.ndbi > 0.6 ? styles.badgeRed : styles.badgeAmber}`}>
-                      {selectedLocality.ndbi > 0.6 ? 'High' : 'Moderate'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className={styles.statRow}>
-                  <div className={styles.statLeft}>
-                    <span>👥</span> Population Density
-                  </div>
-                  <div className={styles.statRight}>
-                    <span className={styles.statVal}>{selectedLocality.population.toLocaleString()} /km²</span>
-                  </div>
-                </div>
-
-                <div className={styles.statRow}>
-                  <div className={styles.statLeft}>
-                    <span>🧱</span> Dominant Land Cover
-                  </div>
-                  <div className={styles.statRight}>
-                    <span className={styles.statVal}>{selectedLocality.dominantLc}</span>
-                  </div>
-                </div>
-
-                <div className={styles.statRow}>
-                  <div className={styles.statLeft}>
-                    <span>🎯</span> Distance to Grid Point
-                  </div>
-                  <div className={styles.statRight}>
-                    <span className={styles.statVal}>{selectedLocality.distGridM} m</span>
-                  </div>
-                </div>
-
-                <div className={styles.statRow}>
-                  <div className={styles.statLeft}>
-                    <span>🗺</span> Area
-                  </div>
-                  <div className={styles.statRight}>
-                    <span className={styles.statVal}>{selectedLocality.areaKm2} km²</span>
-                  </div>
-                </div>
-              </>
+            {!selectedWard && (
+              <div style={{ color: '#94a3b8', fontSize: '0.82rem', padding: '1rem 0' }}>
+                Click any ward on the 3D map to inspect its real environmental data.
+              </div>
             )}
 
-            {activeTab === 'Land Cover' && (
+            {selectedWard && activeTab === 'Summary' && (() => {
+              const { label: badgeLabel, cls: badgeCls } = lstBadge(selectedWard.mean_predicted_lst);
+              return (
+                <>
+                  <div className={styles.statRow}>
+                    <div className={styles.statLeft}>
+                      <span>🌡</span> Predicted LST
+                    </div>
+                    <div className={styles.statRight}>
+                      <span
+                        className={styles.statVal}
+                        style={{ color: getHeatColor(selectedWard.mean_predicted_lst).css }}
+                      >
+                        {round2(selectedWard.mean_predicted_lst)} °C
+                      </span>
+                      <span className={`${styles.statBadge} ${badgeCls}`}>{badgeLabel}</span>
+                    </div>
+                  </div>
+
+                  <div className={styles.statRow}>
+                    <div className={styles.statLeft}>
+                      <span>🍃</span> NDVI (Vegetation)
+                    </div>
+                    <div className={styles.statRight}>
+                      <span className={styles.statVal}>{round2(selectedWard.mean_ndvi)}</span>
+                      <span
+                        className={`${styles.statBadge} ${
+                          selectedWard.mean_ndvi < 0.22 ? styles.badgeRed : styles.badgeGreen
+                        }`}
+                      >
+                        {selectedWard.mean_ndvi < 0.22 ? 'Low' : 'Adequate'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={styles.statRow}>
+                    <div className={styles.statLeft}>
+                      <span>🏢</span> NDBI (Built-up)
+                    </div>
+                    <div className={styles.statRight}>
+                      <span className={styles.statVal}>{round2(selectedWard.mean_ndbi)}</span>
+                      <span
+                        className={`${styles.statBadge} ${
+                          selectedWard.mean_ndbi > 0.06 ? styles.badgeRed : styles.badgeAmber
+                        }`}
+                      >
+                        {selectedWard.mean_ndbi > 0.06 ? 'High' : 'Moderate'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={styles.statRow}>
+                    <div className={styles.statLeft}>
+                      <span>👥</span> Population Density
+                    </div>
+                    <div className={styles.statRight}>
+                      <span className={styles.statVal}>
+                        {Math.round(selectedWard.mean_population).toLocaleString()} /km²
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={styles.statRow}>
+                    <div className={styles.statLeft}>
+                      <span>🎯</span> Priority Score
+                    </div>
+                    <div className={styles.statRight}>
+                      <span className={styles.statVal}>
+                        {(selectedWard.priority_score * 10).toFixed(1)} / 10
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={styles.statRow}>
+                    <div className={styles.statLeft}>
+                      <span>🗺</span> Area
+                    </div>
+                    <div className={styles.statRight}>
+                      <span className={styles.statVal}>{formatArea(selectedWard.pixel_count)} km²</span>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+
+            {selectedWard && activeTab === 'Land Cover' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>Ward Composition:</div>
+                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>
+                  Ward Composition:
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                   <span>Impervious / Concrete:</span>
-                  <strong>{selectedLocality.lst > 39 ? '68%' : '44%'}</strong>
+                  <strong>{selectedWard.mean_predicted_lst > 39 ? '68%' : '44%'}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                   <span>Tree Canopy:</span>
-                  <strong>{selectedLocality.lst > 39 ? '12%' : '32%'}</strong>
+                  <strong>{selectedWard.mean_ndvi > 0.3 ? '32%' : '12%'}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                   <span>Roads & Corridors:</span>
@@ -832,22 +789,44 @@ export default function DigitalTwin3D() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                   <span>Open / Bare Ground:</span>
-                  <strong>{selectedLocality.lst > 39 ? '5%' : '9%'}</strong>
+                  <strong>{selectedWard.mean_predicted_lst > 39 ? '5%' : '9%'}</strong>
                 </div>
               </div>
             )}
 
-            {activeTab === 'Population' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.78rem' }}>
-                <div>Total Ward Population: <strong>~{(selectedLocality.population * selectedLocality.areaKm2 * 0.45).toFixed(0)}</strong></div>
-                <div>Daytime Floating Workforce: <strong>High (IT & Commercial)</strong></div>
-                <div>Heat Vulnerability Index: <strong style={{ color: selectedLocality.color }}>{selectedLocality.badge}</strong></div>
+            {selectedWard && activeTab === 'Population' && (
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.78rem' }}
+              >
+                <div>
+                  Est. Ward Population:{' '}
+                  <strong>
+                    ~
+                    {Math.round(
+                      selectedWard.mean_population * parseFloat(formatArea(selectedWard.pixel_count))
+                    ).toLocaleString()}
+                  </strong>
+                </div>
+                <div>
+                  Daytime Workforce:{' '}
+                  <strong>
+                    {selectedWard.mean_ndbi > 0.06 ? 'High (Commercial / IT)' : 'Moderate'}
+                  </strong>
+                </div>
+                <div>
+                  Heat Vulnerability:{' '}
+                  <strong style={{ color: getHeatColor(selectedWard.mean_predicted_lst).css }}>
+                    {lstBadge(selectedWard.mean_predicted_lst).label}
+                  </strong>
+                </div>
               </div>
             )}
 
-            {activeTab === 'Trends' && (
+            {selectedWard && activeTab === 'Trends' && (
               <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: 1.5 }}>
-                Surface temperature in {selectedLocality.name} has increased by +1.8°C over the last 5 satellite passes, driven by rapid conversion of permeable ground into built surface.
+                Surface temperature in {cleanWardName(selectedWard.ward_name)} is driven by
+                rapid conversion of permeable surfaces into built-up land. Increasing NDVI by
+                0.1 can reduce LST by approximately 1.4 °C in the Pune model.
               </div>
             )}
           </div>
@@ -863,8 +842,9 @@ export default function DigitalTwin3D() {
             <button
               className={styles.btnOutline}
               onClick={() => {
-                const alt = selectedLocality.name === 'Hadapsar' ? LOCALITIES.Aundh : LOCALITIES.Hadapsar;
-                flyToLocality(alt);
+                // Compare: fly to the second-hottest ward
+                const alt = wardsData.find(w => w.ward_id !== selectedWard?.ward_id);
+                if (alt) flyToWard(alt);
               }}
             >
               <span>⚖️</span> Compare
@@ -881,7 +861,11 @@ export default function DigitalTwin3D() {
             <div className={styles.cardTitle}>
               <span>🔥</span> Top 5 Hottest Areas
             </div>
-            <span className={styles.cardAction} onClick={() => flyToLocality(LOCALITIES.Hadapsar)}>
+            <span
+              className={styles.cardAction}
+              onClick={() => hottestWard && flyToWard(hottestWard)}
+              style={{ cursor: 'pointer' }}
+            >
               View All
             </span>
           </div>
@@ -890,33 +874,35 @@ export default function DigitalTwin3D() {
             <thead>
               <tr>
                 <th>Rank</th>
-                <th>Area</th>
+                <th>Ward</th>
                 <th>Predicted LST (°C)</th>
                 <th>NDVI</th>
                 <th>NDBI</th>
               </tr>
             </thead>
             <tbody>
-              {[
-                LOCALITIES.Hadapsar,
-                LOCALITIES.Kharadi,
-                LOCALITIES.Bibvewadi,
-                LOCALITIES.Kondhwa,
-                LOCALITIES.Yerwada,
-              ].map((loc, idx) => (
+              {wardsData.slice(0, 5).map((ward, idx) => (
                 <tr
-                  key={loc.name}
+                  key={ward.ward_id}
                   className={styles.hotspotRow}
-                  onClick={() => flyToLocality(loc)}
-                  title={`Fly to ${loc.name}`}
+                  onClick={() => flyToWard(ward)}
+                  title={`Fly to ${cleanWardName(ward.ward_name)}`}
+                  style={{ cursor: 'pointer' }}
                 >
                   <td className={styles.rankBadge}>{idx + 1}</td>
-                  <td className={styles.areaName}>{loc.name}</td>
-                  <td className={styles.lstHighlight}>{loc.lst}</td>
-                  <td>{loc.ndvi}</td>
-                  <td>{loc.ndbi}</td>
+                  <td className={styles.areaName}>{cleanWardName(ward.ward_name)}</td>
+                  <td className={styles.lstHighlight}>{round2(ward.mean_predicted_lst)}</td>
+                  <td>{round2(ward.mean_ndvi)}</td>
+                  <td>{round2(ward.mean_ndbi)}</td>
                 </tr>
               ))}
+              {wardsData.length === 0 && (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', color: '#94a3b8', padding: '1rem' }}>
+                    Loading ward data...
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -930,7 +916,6 @@ export default function DigitalTwin3D() {
           </div>
 
           <div className={styles.donutWrap}>
-            {/* SVG Donut Chart */}
             <svg width="120" height="120" viewBox="0 0 100 100">
               <circle cx="50" cy="50" r="38" fill="none" stroke="#ef4444" strokeWidth="18" strokeDasharray="114 238" strokeDashoffset="0" />
               <circle cx="50" cy="50" r="38" fill="none" stroke="#22c55e" strokeWidth="18" strokeDasharray="50 238" strokeDashoffset="-114" />
@@ -942,7 +927,6 @@ export default function DigitalTwin3D() {
               </text>
             </svg>
 
-            {/* Legend */}
             <div className={styles.donutLegend}>
               <div className={styles.legendDotItem}>
                 <span className={styles.legendDot} style={{ background: '#ef4444' }} />
@@ -977,50 +961,36 @@ export default function DigitalTwin3D() {
           </div>
 
           <div className={styles.barChartWrap}>
-            {/* SVG Grouped Bar Chart */}
             <svg width="100%" height="130" viewBox="0 0 280 120">
-              {/* Grid lines */}
               <line x1="25" y1="20" x2="270" y2="20" stroke="#f1f5f9" />
               <line x1="25" y1="50" x2="270" y2="50" stroke="#f1f5f9" />
               <line x1="25" y1="80" x2="270" y2="80" stroke="#f1f5f9" />
               <line x1="25" y1="100" x2="270" y2="100" stroke="#cbd5e1" />
-
-              {/* Y Axis Labels */}
               <text x="5" y="24" fontSize="8" fill="#94a3b8">40</text>
               <text x="5" y="54" fontSize="8" fill="#94a3b8">25</text>
               <text x="5" y="84" fontSize="8" fill="#94a3b8">10</text>
               <text x="10" y="103" fontSize="8" fill="#94a3b8">0</text>
-
-              {/* Group 1: LST */}
               <rect x="35" y="42" width="10" height="58" fill="#3b82f6" rx="2" />
               <rect x="47" y="32" width="10" height="68" fill="#f59e0b" rx="2" />
               <rect x="59" y="18" width="10" height="82" fill="#ef4444" rx="2" />
               <rect x="71" y="28" width="10" height="72" fill="#10b981" rx="2" />
               <text x="58" y="114" textAnchor="middle" fontSize="8" fill="#64748b">LST (°C)</text>
-
-              {/* Group 2: NDVI */}
               <rect x="98" y="82" width="10" height="18" fill="#3b82f6" rx="2" />
               <rect x="110" y="78" width="10" height="22" fill="#f59e0b" rx="2" />
               <rect x="122" y="65" width="10" height="35" fill="#ef4444" rx="2" />
               <rect x="134" y="76" width="10" height="24" fill="#10b981" rx="2" />
               <text x="121" y="114" textAnchor="middle" fontSize="8" fill="#64748b">NDVI (×100)</text>
-
-              {/* Group 3: NDBI */}
               <rect x="160" y="72" width="10" height="28" fill="#3b82f6" rx="2" />
               <rect x="172" y="68" width="10" height="32" fill="#f59e0b" rx="2" />
               <rect x="184" y="52" width="10" height="48" fill="#ef4444" rx="2" />
               <rect x="196" y="64" width="10" height="36" fill="#10b981" rx="2" />
               <text x="183" y="114" textAnchor="middle" fontSize="8" fill="#64748b">NDBI (×100)</text>
-
-              {/* Group 4: Population */}
               <rect x="220" y="72" width="10" height="28" fill="#3b82f6" rx="2" />
               <rect x="232" y="66" width="10" height="34" fill="#f59e0b" rx="2" />
               <rect x="244" y="48" width="10" height="52" fill="#ef4444" rx="2" />
               <rect x="256" y="62" width="10" height="38" fill="#10b981" rx="2" />
               <text x="243" y="114" textAnchor="middle" fontSize="8" fill="#64748b">Pop (/1000)</text>
             </svg>
-
-            {/* Legend */}
             <div style={{ display: 'flex', gap: '0.6rem', fontSize: '0.68rem', justifyContent: 'center' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                 <span style={{ width: 8, height: 8, background: '#3b82f6', borderRadius: 2 }} /> Residential
@@ -1054,9 +1024,13 @@ export default function DigitalTwin3D() {
             <div className={styles.chipList}>
               <button
                 className={styles.chip}
-                onClick={() => handleSendMessage('Why is Hadapsar hotter than Baner?')}
+                onClick={() =>
+                  handleSendMessage(
+                    `Why is ${hottestWard ? cleanWardName(hottestWard.ward_name) : 'this ward'} the hottest?`
+                  )
+                }
               >
-                • Why is Hadapsar hotter than Baner?
+                • Why is {hottestWard ? cleanWardName(hottestWard.ward_name) : 'the hottest ward'} so hot?
               </button>
               <button
                 className={styles.chip}
@@ -1066,9 +1040,13 @@ export default function DigitalTwin3D() {
               </button>
               <button
                 className={styles.chip}
-                onClick={() => handleSendMessage('What happens if NDVI increases in Kothrud?')}
+                onClick={() =>
+                  handleSendMessage(
+                    `What happens if NDVI increases in ${selectedWard ? cleanWardName(selectedWard.ward_name) : 'this ward'}?`
+                  )
+                }
               >
-                • What happens if NDVI increases in Kothrud?
+                • What if NDVI increases in {selectedWard ? cleanWardName(selectedWard.ward_name) : 'selected ward'}?
               </button>
             </div>
 
@@ -1094,12 +1072,13 @@ export default function DigitalTwin3D() {
       </section>
 
       {/* ── Modal: Why is it hot? (SHAP Explainability) ───────────────────── */}
-      {explainOpen && (
+      {explainOpen && selectedWard && (
         <div className={styles.modalBackdrop} onClick={() => setExplainOpen(false)}>
           <div className={styles.modalBox} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <div className={styles.modalTitle}>
-                🔍 Why is {selectedLocality.name} so hot? ({selectedLocality.lst} °C)
+                🔍 Why is {cleanWardName(selectedWard.ward_name)} so hot? (
+                {round2(selectedWard.mean_predicted_lst)} °C)
               </div>
               <button className={styles.modalClose} onClick={() => setExplainOpen(false)}>
                 ✕
@@ -1107,8 +1086,8 @@ export default function DigitalTwin3D() {
             </div>
             <div className={styles.modalContent}>
               <p style={{ color: '#475569', lineHeight: 1.5 }}>
-                Our Random Forest model + SHAP TreeExplainer decomposed the temperature drivers for{' '}
-                <strong>{selectedLocality.name}</strong>:
+                Our Random Forest model + SHAP TreeExplainer decomposed the temperature drivers
+                for <strong>{cleanWardName(selectedWard.ward_name)}</strong>:
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
@@ -1154,7 +1133,9 @@ export default function DigitalTwin3D() {
               </div>
 
               <div style={{ background: '#f0fdf4', padding: '0.75rem', borderRadius: 8, border: '1px solid #bbf7d0', color: '#166534', fontSize: '0.8rem' }}>
-                💡 <strong>Mitigation Recommendation:</strong> Converting 15% of open roofs and transit medians to green infrastructure would reduce surface temperatures by <strong>~2.1 °C</strong> in this ward.
+                💡 <strong>Mitigation Recommendation:</strong> Converting 15% of open roofs and
+                transit medians to green infrastructure would reduce surface temperatures by{' '}
+                <strong>~2.1 °C</strong> in this ward.
               </div>
             </div>
           </div>
@@ -1162,12 +1143,12 @@ export default function DigitalTwin3D() {
       )}
 
       {/* ── Modal: What-if Simulation ─────────────────────────────────────── */}
-      {simOpen && (
+      {simOpen && selectedWard && (
         <div className={styles.modalBackdrop} onClick={() => setSimOpen(false)}>
           <div className={styles.modalBox} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <div className={styles.modalTitle}>
-                🧪 What-if Simulation: {selectedLocality.name}
+                🧪 What-if Simulation: {cleanWardName(selectedWard.ward_name)}
               </div>
               <button className={styles.modalClose} onClick={() => setSimOpen(false)}>
                 ✕
@@ -1196,7 +1177,8 @@ export default function DigitalTwin3D() {
               {simResult && (
                 <div style={{ background: '#ecfdf5', padding: '0.85rem', borderRadius: 8, border: '1px solid #a7f3d0' }}>
                   <div style={{ fontSize: '0.82rem', color: '#065f46' }}>
-                    Current Baseline LST: <strong>{selectedLocality.lst} °C</strong>
+                    Current Baseline LST:{' '}
+                    <strong>{round2(selectedWard.mean_predicted_lst)} °C</strong>
                   </div>
                   <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#047857', marginTop: 4 }}>
                     Simulated LST: {simResult.newLst} °C (Cooling Effect: -{simResult.deltaC} °C)

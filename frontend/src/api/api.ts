@@ -250,7 +250,10 @@ export interface WardProperties {
 
 /** Fetch the ward boundary GeoJSON enriched with ward summary statistics. */
 export async function getWardsGeoJson(): Promise<GeoJSON.FeatureCollection<GeoJSON.Geometry, WardProperties>> {
-  const res = await apiClient.get('/wards/geojson', { timeout: 15_000 });
+  // Allow 60s — the backend builds the enriched GeoJSON on first cold load
+  // from Supabase which can take 20-30s on a cold start. Subsequent calls
+  // are served from the backend's in-memory cache and take ~2s.
+  const res = await apiClient.get('/wards/geojson', { timeout: 60_000 });
   return res.data;
 }
 
