@@ -296,3 +296,93 @@
   position: relative;
   z-index: 0;
 }
+
+/* ── Compare Areas Specific Styles ────────────────────────────────────────── */
+
+.compareControlsRow {
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.compareSelectorCol {
+  flex: 1;
+  min-width: 200px;
+  max-width: 300px;
+}
+
+.iconBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.25rem;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+
+.iconBtn:hover {
+  background: #fee2e2;
+}
+
+.btnSecondary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  height: 38px;
+  transition: all 0.15s ease;
+}
+
+.btnSecondary:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.compareTable {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.compareTable th {
+  padding: 1rem;
+  font-size: 1rem;
+  color: #0f172a;
+  font-weight: 700;
+  border-bottom: 2px solid #e2e8f0;
+  background: rgba(248, 250, 252, 0.5);
+}
+
+.compareTable td {
+  padding: 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.metricLabel {
+  font-weight: 600;
+  color: #475569;
+  font-size: 0.95rem;
+}
+
+.metricValue {
+  font-size: 1.05rem;
+  color: #0f172a;
+  font-weight: 500;
+}
+
+.emptyCell {
+  color: #cbd5e1;
+  text-align: center;
+}
