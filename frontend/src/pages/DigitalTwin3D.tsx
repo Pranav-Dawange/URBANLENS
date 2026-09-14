@@ -95,7 +95,7 @@ export default function DigitalTwin3D() {
   // ward_id → computed turf centroid (lon, lat)
   const [wardCentroids, setWardCentroids] = useState<Record<string, { lon: number; lat: number }>>({});
 
-  const [activeTab, setActiveTab] = useState<'Summary' | 'Land Cover' | 'Population' | 'Trends'>('Summary');
+  const [activeTab, setActiveTab] = useState<'Summary' | 'Land Cover' | 'Population'>('Summary');
   const [is3DView, setIs3DView] = useState(true);
 
   // Modals for Actions
@@ -677,7 +677,7 @@ export default function DigitalTwin3D() {
 
           {/* Navigation Tabs */}
           <div className={styles.tabRow}>
-            {(['Summary', 'Land Cover', 'Population', 'Trends'] as const).map(tab => (
+            {(['Summary', 'Land Cover', 'Population'] as const).map(tab => (
               <button
                 key={tab}
                 className={`${styles.tabBtn} ${activeTab === tab ? styles.tabBtnActive : ''}`}
@@ -830,14 +830,6 @@ export default function DigitalTwin3D() {
                     {lstBadge(selectedWard.mean_predicted_lst).label}
                   </strong>
                 </div>
-              </div>
-            )}
-
-            {selectedWard && activeTab === 'Trends' && (
-              <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: 1.5 }}>
-                Surface temperature in {cleanWardName(selectedWard.ward_name)} is driven by
-                rapid conversion of permeable surfaces into built-up land. Increasing NDVI by
-                0.1 can reduce LST by approximately 1.4 °C in the Pune model.
               </div>
             )}
           </div>
