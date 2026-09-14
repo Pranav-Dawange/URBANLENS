@@ -12,6 +12,13 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import NavBar from './components/NavBar';
 import Sidebar from './components/Sidebar';
 import DigitalTwin3D from './pages/DigitalTwin3D';
+import DigitalTwinPage from './pages/DigitalTwinPage';
+import AreaAnalysis from './pages/AreaAnalysis';
+import HeatHotspots from './pages/HeatHotspots';
+import CompareAreas from './pages/CompareAreas';
+import WhatIfSimulation from './pages/WhatIfSimulation';
+import AskUrbanLensAI from './pages/AskUrbanLensAI';
+import Methodology from './pages/Methodology';
 import { getHealth } from './api/api';
 import { useApi } from './hooks/useApi';
 
@@ -46,6 +53,13 @@ export default function App() {
           <div style={{ flex: 1, overflow: 'hidden' }}>
             <Routes>
               <Route path="/" element={<DigitalTwin3D />} />
+              <Route path="/3d-digital-twin" element={<DigitalTwinPage />} />
+              <Route path="/area-analysis" element={<AreaAnalysis />} />
+              <Route path="/heat-hotspots" element={<HeatHotspots />} />
+              <Route path="/compare-areas" element={<CompareAreas />} />
+              <Route path="/what-if" element={<WhatIfSimulation />} />
+              <Route path="/ask-urbanlensai" element={<AskUrbanLensAI />} />
+              <Route path="/methodology" element={<Methodology />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>
