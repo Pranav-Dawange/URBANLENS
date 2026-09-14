@@ -18,7 +18,6 @@ import HeatHotspots from './pages/HeatHotspots';
 import CompareAreas from './pages/CompareAreas';
 import WhatIfSimulation from './pages/WhatIfSimulation';
 import AskUrbanLensAI from './pages/AskUrbanLensAI';
-import Methodology from './pages/Methodology';
 import { getHealth } from './api/api';
 import { useApi } from './hooks/useApi';
 
@@ -59,7 +58,6 @@ export default function App() {
               <Route path="/compare-areas" element={<CompareAreas />} />
               <Route path="/what-if" element={<WhatIfSimulation />} />
               <Route path="/ask-urbanlensai" element={<AskUrbanLensAI />} />
-              <Route path="/methodology" element={<Methodology />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>

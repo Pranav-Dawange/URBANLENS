@@ -39,6 +39,7 @@ import {
 } from 'cesium';
 import 'cesium/Build/CesiumUnminified/Widgets/widgets.css';
 import * as turf from '@turf/turf';
+import type * as GeoJSON from 'geojson';
 import { 
   Thermometer, Flame, Leaf, Building2, Users, LayoutGrid, 
   MapPin, Target, Map, Search, FlaskConical, Scale, 
@@ -96,8 +97,6 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
   // Real ward data from backend
   const [wardsData, setWardsData] = useState<Ward[]>([]);
   const [selectedWard, setSelectedWard] = useState<Ward | null>(null);
-  // ward_id → computed turf centroid (lon, lat)
-  const [wardCentroids, setWardCentroids] = useState<Record<string, { lon: number; lat: number }>>({});
 
   const [activeTab, setActiveTab] = useState<'Summary' | 'Land Cover' | 'Population'>('Summary');
   const [is3DView, setIs3DView] = useState(true);
@@ -265,7 +264,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
           // ── Compute proper polygon centroid via turf.js ──────────────────────
           try {
-            const centroidPt = turf.centroid(feat as turf.Feature<turf.Geometry>);
+            const centroidPt = turf.centroid(feat as GeoJSON.Feature<GeoJSON.Geometry>);
             const [cLon, cLat] = centroidPt.geometry.coordinates;
             newCentroids[wardId] = { lon: cLon, lat: cLat };
 
@@ -326,7 +325,6 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
           });
         }
 
-        setWardCentroids(newCentroids);
         wardCentroidsRef.current = newCentroids;
       } catch (err) {
         console.warn('Failed to load ward boundaries:', err);
@@ -1114,6 +1112,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
           </div>
         </div>
       </section>
+      )}
 
       {/* ── Modal: Why is it hot? (SHAP Explainability) ───────────────────── */}
       {explainOpen && selectedWard && (
@@ -1121,8 +1120,8 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
           <div className={styles.modalBox} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <div className={styles.modalTitle}>
-                🔍 Why is {cleanWardName(selectedWard.ward_name)} so hot? (
-                {round2(selectedWard.mean_predicted_lst)} °C)
+                🔍 Why is {cleanWardName(selectedWard.ward_name)} so hot? {'('}
+                {round2(selectedWard.mean_predicted_lst)} °C{')'}
               </div>
               <button className={styles.modalClose} onClick={() => setExplainOpen(false)}>
                 ✕

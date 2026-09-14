@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2 } from 'lucide-react';
-import { getWards, getWardsGeoJson, getNearest, getExplanation, type Ward, type Explanation } from '../api/api';
+import { getWards, getWardsGeoJson, getNearest, getExplanation, type Explanation } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import * as turf from '@turf/turf';
 import styles from './Page.module.css'; // We'll create or reuse this
@@ -50,7 +50,7 @@ export default function AreaAnalysis() {
       setExplainLoading(true);
       setExplainError(null);
       try {
-        const centroid = turf.centroid(feature as turf.Feature<turf.Polygon | turf.MultiPolygon>);
+        const centroid = turf.centroid(feature as any);
         const [lon, lat] = centroid.geometry.coordinates;
         
         // Find nearest pixel
@@ -82,7 +82,7 @@ export default function AreaAnalysis() {
         {wardsLoading ? (
           <div className={styles.loadingState}><Loader2 size={16} className={styles.spin} /> Loading wards...</div>
         ) : wardsError ? (
-          <div className={styles.errorState}>Failed to load wards: {wardsError.message}</div>
+          <div className={styles.errorState}>Failed to load wards: {wardsError}</div>
         ) : (
           <select 
             id="ward-select" 

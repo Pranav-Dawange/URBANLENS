@@ -1,14 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Loader2, Beaker, Leaf, Building2, Calculator, AlertTriangle } from 'lucide-react';
-import { getWards, getWardsGeoJson, getNearest, simulate, type Ward, type SimulationResult } from '../api/api';
+import { getWards, getWardsGeoJson, getNearest, simulate, type SimulationResult } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import * as turf from '@turf/turf';
 import styles from './Page.module.css';
-
-function round2(val: number | null | undefined): string {
-  if (val == null) return 'N/A';
-  return val.toFixed(2);
-}
 
 function cleanWardName(name: string): string {
   return name.replace(/^Admin Ward \d+\s*/i, '').replace(/^- /, '');
@@ -51,7 +46,7 @@ export default function WhatIfSimulation() {
       if (!feature) return;
 
       try {
-        const centroid = turf.centroid(feature as turf.Feature<turf.Polygon | turf.MultiPolygon>);
+        const centroid = turf.centroid(feature as any);
         const [lon, lat] = centroid.geometry.coordinates;
         const nearest = await getNearest(lon, lat);
         setNearestLocId(nearest.location_id);
@@ -116,7 +111,7 @@ export default function WhatIfSimulation() {
               {wardsLoading ? (
                 <div className={styles.loadingState}><Loader2 size={16} className={styles.spin} /> Loading wards...</div>
               ) : wardsError ? (
-                <div className={styles.errorState}>Failed to load wards: {wardsError.message}</div>
+                <div className={styles.errorState}>Failed to load wards: {wardsError}</div>
               ) : (
                 <select 
                   id="ward-select" 

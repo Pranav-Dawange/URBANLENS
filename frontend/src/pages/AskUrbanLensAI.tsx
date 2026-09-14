@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Send, Loader2, Bot, User, Zap, MapPin, Thermometer, Leaf, AlertTriangle, BarChart2, RefreshCw } from 'lucide-react';
 import { postChat, getWards, type ChatResponse, type ToolCallTrace } from '../api/api';
 import { useApi } from '../hooks/useApi';

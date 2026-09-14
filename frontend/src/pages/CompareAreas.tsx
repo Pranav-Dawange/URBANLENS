@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Loader2, Scale, Plus, X } from 'lucide-react';
 import { getWards, getWard, type Ward } from '../api/api';
 import { useApi } from '../hooks/useApi';
@@ -109,7 +109,7 @@ export default function CompareAreas() {
         {wardsLoading ? (
           <div className={styles.loadingState}><Loader2 size={16} className={styles.spin} /> Loading wards...</div>
         ) : wardsError ? (
-          <div className={styles.errorState}>Failed to load wards: {wardsError.message}</div>
+          <div className={styles.errorState}>Failed to load wards: {wardsError}</div>
         ) : (
           <div className={styles.compareControlsRow}>
             {selectedIds.map((id, idx) => (
@@ -168,7 +168,7 @@ export default function CompareAreas() {
             <thead>
               <tr>
                 <th style={{ width: '25%' }}>Metric</th>
-                {selectedIds.map((id, idx) => {
+                {selectedIds.map((_, idx) => {
                   const ward = comparisonData[idx];
                   return (
                     <th key={idx} style={{ width: `${75 / selectedIds.length}%` }}>
@@ -182,7 +182,7 @@ export default function CompareAreas() {
               {metrics.map(metric => (
                 <tr key={metric.key}>
                   <td className={styles.metricLabel}>{metric.label}</td>
-                  {selectedIds.map((id, idx) => {
+                  {selectedIds.map((_, idx) => {
                     const ward = comparisonData[idx];
                     if (!ward) return <td key={idx} className={styles.emptyCell}>-</td>;
                     // @ts-ignore dynamic key access

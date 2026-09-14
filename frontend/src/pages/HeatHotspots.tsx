@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet';
-import { Flame, MapPin, Loader2, Search } from 'lucide-react';
+import { Flame, Loader2, Search } from 'lucide-react';
 import { getHotspots, getExplanation, type Hotspot, type Explanation } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import styles from './Page.module.css';
@@ -68,7 +68,7 @@ export default function HeatHotspots() {
       {loading ? (
         <div className={styles.loadingState}><Loader2 size={16} className={styles.spin} /> Loading city-wide hotspots...</div>
       ) : error ? (
-        <div className={styles.errorState}>Failed to load hotspots: {error.message}</div>
+        <div className={styles.errorState}>Failed to load hotspots: {error}</div>
       ) : hotspots && hotspots.length > 0 ? (
         <div className={styles.hotspotsLayout}>
           {/* Left: Ranked Table */}

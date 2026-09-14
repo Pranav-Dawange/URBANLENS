@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Bot, BookOpen } from 'lucide-react';
+import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Bot } from 'lucide-react';
 import styles from './Sidebar.module.css';
 
 export default function Sidebar() {
@@ -60,14 +60,6 @@ export default function Sidebar() {
         >
           <Bot size={20} className={styles.icon} />
           <span>Ask UrbanLensAI</span>
-        </NavLink>
-
-        <NavLink
-          to="/methodology"
-          className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
-        >
-          <BookOpen size={20} className={styles.icon} />
-          <span>Methodology</span>
         </NavLink>
       </nav>
     </aside>
