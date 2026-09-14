@@ -81,7 +81,11 @@ function lstBadge(lst: number): { label: string; cls: string } {
   return { label: 'Low', cls: styles.badgeGreen };
 }
 
-export default function DigitalTwin3D() {
+interface DigitalTwin3DProps {
+  mode?: 'overview' | 'fullscreen';
+}
+
+export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps) {
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
@@ -488,9 +492,10 @@ export default function DigitalTwin3D() {
   const hottestWard = wardsData[0] ?? null;
 
   return (
-    <div className={styles.dashboardWrap}>
+    <div className={styles.dashboardWrap} style={mode === 'fullscreen' ? { padding: '1rem', overflowY: 'hidden' } : {}}>
       {/* ── Top 6 KPI Metric Cards ────────────────────────────────────────── */}
-      <section className={styles.topMetricsRow}>
+      {mode === 'overview' && (
+        <section className={styles.topMetricsRow}>
         <div className={styles.kpiCard}>
           <div className={styles.kpiIconWrap} style={{ background: '#fee2e2', color: '#ef4444' }}>
             <Thermometer size={22} strokeWidth={2.5} />
@@ -574,9 +579,10 @@ export default function DigitalTwin3D() {
           </div>
         </div>
       </section>
+      )}
 
       {/* ── Main Split View (3D Globe + Inspector) ────────────────────────── */}
-      <section className={styles.mainSplit}>
+      <section className={styles.mainSplit} style={mode === 'fullscreen' ? { height: '100%', flex: 1 } : {}}>
         {/* Viewport */}
         <div className={styles.viewportCard}>
           {/* Title Badge */}
@@ -857,7 +863,8 @@ export default function DigitalTwin3D() {
       </section>
 
       {/* ── Bottom Analytics Grid ─────────────────────────────────────────── */}
-      <section className={styles.bottomGrid}>
+      {mode === 'overview' && (
+        <section className={styles.bottomGrid}>
         {/* Card 1: Top 5 / All Hottest Areas */}
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
