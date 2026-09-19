@@ -1,8 +1,17 @@
-import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Bot } from 'lucide-react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Bot, LogOut, UserCircle2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import styles from './Sidebar.module.css';
 
 export default function Sidebar() {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <aside className={styles.sidebar}>
       <nav className={styles.nav}>
@@ -62,6 +71,25 @@ export default function Sidebar() {
           <span>Ask UrbanLensAI</span>
         </NavLink>
       </nav>
+
+      {/* User info + Logout at sidebar bottom */}
+      <div className={styles.userSection}>
+        <div className={styles.userInfo}>
+          <UserCircle2 size={16} className={styles.userIcon} />
+          <span className={styles.userEmail} title={user?.email ?? ''}>
+            {user?.email ?? ''}
+          </span>
+        </div>
+        <button
+          id="sidebar-logout-btn"
+          className={styles.logoutBtn}
+          onClick={handleLogout}
+          title="Sign out"
+        >
+          <LogOut size={16} />
+          <span>Sign Out</span>
+        </button>
+      </div>
     </aside>
   );
 }

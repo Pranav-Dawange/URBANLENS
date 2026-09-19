@@ -403,6 +403,7 @@
 
 .rangeSlider {
   -webkit-appearance: none;
+  appearance: none;
   width: 100%;
   height: 6px;
   background: #cbd5e1;

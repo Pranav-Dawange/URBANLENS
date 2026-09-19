@@ -6,6 +6,7 @@ import cesium from 'vite-plugin-cesium'
 export default defineConfig({
   plugins: [
     react(),
+    // @ts-expect-error - vite-plugin-cesium type definition lacks proper ESM interop for nodenext
     cesium()
   ],
   server: {

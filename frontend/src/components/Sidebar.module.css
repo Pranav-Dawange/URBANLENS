@@ -4,6 +4,7 @@
   border-right: 1px solid #1e3a4a;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   padding: 1.5rem 1rem;
 }
 
@@ -44,4 +45,58 @@
 
 .icon {
   flex-shrink: 0;
+}
+
+/* ── User info + logout section ──────────────────────── */
+.userSection {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.userInfo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  overflow: hidden;
+}
+
+.userIcon {
+  color: rgba(148, 185, 210, 0.45);
+  flex-shrink: 0;
+}
+
+.userEmail {
+  font-size: 0.72rem;
+  color: rgba(148, 185, 210, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logoutBtn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: rgba(148, 185, 210, 0.6);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+.logoutBtn:hover {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
 }

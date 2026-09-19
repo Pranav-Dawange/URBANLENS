@@ -2,15 +2,20 @@
  * src/App.tsx
  * ===========
  * Root application component.
- * - React Router sets up routes: /, /planner, /digital-twin-3d
- * - Calls GET /health on mount to check connectivity
- * - Passes backendStatus to NavBar for the connectivity indicator
+ * - Wrapped in AuthProvider for Supabase session management
+ * - /login and /signup routes render without the dashboard shell
+ * - All dashboard routes are wrapped in ProtectedRoute (redirects to /login if no session)
+ * - Calls GET /health on mount to check backend connectivity
  */
 
 import { useEffect, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
 import NavBar from './components/NavBar';
 import Sidebar from './components/Sidebar';
+import LoginPage from './pages/LoginPage';
+import SignupPage from './pages/SignupPage';
 import DigitalTwin3D from './pages/DigitalTwin3D';
 import DigitalTwinPage from './pages/DigitalTwinPage';
 import AreaAnalysis from './pages/AreaAnalysis';
@@ -21,7 +26,8 @@ import AskUrbanLensAI from './pages/AskUrbanLensAI';
 import { getHealth } from './api/api';
 import { useApi } from './hooks/useApi';
 
-export default function App() {
+/** Inner component has access to router context for hooks */
+function AppShell() {
   const {
     data: healthData,
     loading: healthLoading,
@@ -44,25 +50,47 @@ export default function App() {
       : 'checking';
 
   return (
+    <Routes>
+      {/* ── Public auth routes (no Sidebar/NavBar) ── */}
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+
+      {/* ── Protected dashboard routes ── */}
+      <Route element={<ProtectedRoute />}>
+        <Route
+          path="/*"
+          element={
+            <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+              <Sidebar />
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
+                <NavBar backendStatus={backendStatus} />
+                <div style={{ flex: 1, overflow: 'hidden' }}>
+                  <Routes>
+                    <Route path="/" element={<DigitalTwin3D />} />
+                    <Route path="/3d-digital-twin" element={<DigitalTwinPage />} />
+                    <Route path="/area-analysis" element={<AreaAnalysis />} />
+                    <Route path="/heat-hotspots" element={<HeatHotspots />} />
+                    <Route path="/compare-areas" element={<CompareAreas />} />
+                    <Route path="/what-if" element={<WhatIfSimulation />} />
+                    <Route path="/ask-urbanlensai" element={<AskUrbanLensAI />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </div>
+              </div>
+            </div>
+          }
+        />
+      </Route>
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
     <BrowserRouter>
-      <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
-        <Sidebar />
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <NavBar backendStatus={backendStatus} />
-          <div style={{ flex: 1, overflow: 'hidden' }}>
-            <Routes>
-              <Route path="/" element={<DigitalTwin3D />} />
-              <Route path="/3d-digital-twin" element={<DigitalTwinPage />} />
-              <Route path="/area-analysis" element={<AreaAnalysis />} />
-              <Route path="/heat-hotspots" element={<HeatHotspots />} />
-              <Route path="/compare-areas" element={<CompareAreas />} />
-              <Route path="/what-if" element={<WhatIfSimulation />} />
-              <Route path="/ask-urbanlensai" element={<AskUrbanLensAI />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </div>
-        </div>
-      </div>
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>
     </BrowserRouter>
   );
 }

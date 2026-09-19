@@ -5,7 +5,6 @@
  * Links to two routes: / (Citizen view) and /planner (Planner view).
  */
 
-import { NavLink } from 'react-router-dom';
 import styles from './NavBar.module.css';
 
 interface NavBarProps {
