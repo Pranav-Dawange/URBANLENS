@@ -206,7 +206,8 @@ export default function AreaAnalysis() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }} className={styles.textBlock}>
                   <span>Est. Ward Population:</span>
-                  <strong>~{Math.round(selectedWard.mean_population * parseFloat(formatArea(selectedWard.pixel_count))).toLocaleString()}</strong>
+                  {/* mean_population is people-per-pixel; total = mean_population × pixel_count */}
+                  <strong>~{Math.round((selectedWard.mean_population ?? 0) * (selectedWard.pixel_count ?? 0)).toLocaleString()}</strong>
                 </div>
               </div>
             </div>

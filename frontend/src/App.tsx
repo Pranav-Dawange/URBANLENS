@@ -64,7 +64,7 @@ function AppShell() {
               <Sidebar />
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
                 <NavBar backendStatus={backendStatus} />
-                <div style={{ flex: 1, overflow: 'hidden' }}>
+                <div style={{ flex: 1, overflowY: 'auto' }}>
                   <Routes>
                     <Route path="/" element={<DigitalTwin3D />} />
                     <Route path="/3d-digital-twin" element={<DigitalTwinPage />} />

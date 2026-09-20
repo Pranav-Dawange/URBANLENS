@@ -9,7 +9,29 @@
   box-sizing: border-box;
   overflow-y: auto;
   gap: 1.5rem;
+  /* Custom scrollbar for the page content area */
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #e2e8f0;
 }
+
+.pageWrap::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pageWrap::-webkit-scrollbar-track {
+  background: #e2e8f0;
+  border-radius: 9999px;
+}
+
+.pageWrap::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 9999px;
+}
+
+.pageWrap::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
 
 .pageHeader h1 {
   font-size: 1.75rem;

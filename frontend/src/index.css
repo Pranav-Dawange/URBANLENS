@@ -19,7 +19,58 @@ html, body, #root {
   -webkit-font-smoothing: antialiased;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 a {
   color: inherit;
   text-decoration: none;
+}
+
+/* ── Custom scrollbar — applied to the main page content scroller ──────────
+   Thin (6 px), rounded, muted slate — clearly visible but not distracting.
+   Works in Chrome/Edge/Safari; Firefox uses scrollbar-width/color below.    */
+
+/* The scrollable content wrapper set in App.tsx */
+div[style*="overflowY"] {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 transparent;
+}
+
+div[style*="overflowY"]::-webkit-scrollbar {
+  width: 6px;
+}
+
+div[style*="overflowY"]::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+div[style*="overflowY"]::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 9999px;
+  transition: background 0.2s ease;
+}
+
+div[style*="overflowY"]::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+/* Also style scrollbars inside page cards/tables (e.g. hotspots table) */
+.tableWrap,
+*[class*="tableWrap"],
+*[class*="hotspotsListCard"] {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+
+.tableWrap::-webkit-scrollbar,
+*[class*="tableWrap"]::-webkit-scrollbar {
+  width: 5px;
+}
+
+.tableWrap::-webkit-scrollbar-thumb,
+*[class*="tableWrap"]::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 9999px;
 }
