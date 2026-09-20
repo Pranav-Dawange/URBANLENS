@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Loader2, Bot, User, Zap, MapPin, Thermometer, Leaf, AlertTriangle, BarChart2, RefreshCw } from 'lucide-react';
+import { Send, Loader2, Bot, User, Zap, MapPin, Thermometer, Leaf, BarChart2, RefreshCw } from 'lucide-react';
 import { postChat, getWards, type ChatResponse, type ToolCallTrace } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import styles from './AskUrbanLensAI.module.css';
@@ -141,10 +141,7 @@ export default function AskUrbanLensAI() {
           <span>{wardsData ? `${wardsData.length} wards indexed` : 'Loading wards...'}</span>
         </div>
 
-        <div className={styles.disclaimer}>
-          <AlertTriangle size={12} />
-          <span>AI responses are grounded in the model backend. Real-world conditions may vary.</span>
-        </div>
+
       </aside>
 
       {/* Main chat panel */}
@@ -154,7 +151,7 @@ export default function AskUrbanLensAI() {
             <Bot size={22} color="#10b981" />
             <div>
               <div className={styles.chatHeaderTitle}>Ask UrbanLensAI</div>
-              <div className={styles.chatHeaderSub}>Grounded in real Pune data · Powered by Ollama LLM + Random Forest model</div>
+
             </div>
           </div>
           {messages.length > 0 && (

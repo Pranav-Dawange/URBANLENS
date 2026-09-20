@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
-import { Loader2, Beaker, Leaf, Building2, Calculator, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Loader2, Beaker, Leaf, Building2, Calculator, RefreshCw } from 'lucide-react';
 import { getWards, getWardsGeoJson, getNearest, simulate, type SimulationResult } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import * as turf from '@turf/turf';
@@ -137,10 +137,7 @@ export default function WhatIfSimulation() {
       <header className={styles.pageHeader}>
         <h1>What-If Simulation</h1>
         <p>Model the thermal impact of urban interventions using the Random Forest backend.</p>
-        <div className={styles.alert} style={{ marginTop: '0.75rem', display: 'inline-block' }}>
-          <AlertTriangle size={14} style={{ display: 'inline', marginRight: '4px' }} />
-          <strong>Disclaimer:</strong> This is a model-based projection, not a guaranteed real-world outcome.
-        </div>
+
       </header>
 
       <div className={styles.simLayout}>
