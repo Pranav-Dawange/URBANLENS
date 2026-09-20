@@ -187,17 +187,7 @@ export default function AreaAnalysis() {
             </div>
           </div>
 
-          {/* Live vs LST contextual note — shown only when live data is available */}
-          {liveTempLoaded && selectedLiveTemp !== null && (
-            <div style={{
-              fontSize: '0.78rem', color: '#64748b', lineHeight: 1.5,
-              padding: '0.5rem 0.75rem', background: '#f0f9ff',
-              border: '1px solid #bae6fd', borderRadius: '8px', marginTop: '-0.5rem'
-            }}>
-              ℹ️ <strong>Live air temp</strong> (from weather service) differs from <strong>predicted surface temp</strong> (our model).
-              Surface temp typically runs <strong>5–15 °C higher</strong> over built-up areas at midday — this gap is the urban heat island effect UrbanLensAI maps.
-            </div>
-          )}
+
 
           {/* Details Row */}
           <div className={styles.detailsRow}>
