@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2 } from 'lucide-react';
-import { getWards, getWardsGeoJson, getNearest, getExplanation, type Explanation } from '../api/api';
+import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2, Wind } from 'lucide-react';
+import { getWards, getWardsGeoJson, getNearest, getExplanation, getWardsLiveTemp, type Explanation, type WardLiveTemp } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import * as turf from '@turf/turf';
-import styles from './Page.module.css'; // We'll create or reuse this
+import styles from './Page.module.css';
 
 function round2(val: number | null | undefined): string {
   if (val == null) return 'N/A';
@@ -32,9 +32,17 @@ export default function AreaAnalysis() {
   const [explainLoading, setExplainLoading] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
 
+  // Live temperature state
+  const [liveTemps, setLiveTemps] = useState<WardLiveTemp[]>([]);
+  const [liveTempLoaded, setLiveTempLoaded] = useState(false);
+
   useEffect(() => {
     fetchWards();
     fetchGeo();
+    // Fetch live temperatures non-blocking
+    getWardsLiveTemp()
+      .then(res => { setLiveTemps(res.wards); setLiveTempLoaded(true); })
+      .catch(() => setLiveTempLoaded(true));
   }, [fetchWards, fetchGeo]);
 
   useEffect(() => {
@@ -69,6 +77,10 @@ export default function AreaAnalysis() {
   }, [selectedWardId, geoData]);
 
   const selectedWard = wardsData?.find(w => w.ward_id === selectedWardId);
+  // Look up the live air temp for the selected ward
+  const selectedLiveTemp = selectedWardId
+    ? (liveTemps.find(w => w.ward_id === selectedWardId)?.live_air_temperature_c ?? null)
+    : null;
 
   return (
     <div className={styles.pageWrap}>
@@ -110,11 +122,31 @@ export default function AreaAnalysis() {
             </div>
             
             <div className={styles.kpiGrid}>
+              {/* Predicted LST — model output, surface temperature */}
               <div className={styles.kpiItem}>
                 <Thermometer size={18} color="#ef4444" />
                 <div className={styles.kpiText}>
-                  <span className={styles.kpiLabel}>Predicted LST</span>
+                  <span className={styles.kpiLabel}>Predicted LST (Surface)</span>
                   <span className={styles.kpiValue}>{round2(selectedWard.mean_predicted_lst)} °C</span>
+                </div>
+              </div>
+
+              {/* Live Air Temperature — real-time from Open-Meteo, clearly distinct */}
+              <div className={styles.kpiItem} style={{ border: '1px solid #bae6fd', background: 'rgba(224,242,254,0.5)' }}>
+                <Wind size={18} color="#0284c7" />
+                <div className={styles.kpiText}>
+                  <span className={styles.kpiLabel} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    Live Air Temp
+                    <span className={styles.liveBadge}>LIVE</span>
+                  </span>
+                  <span className={styles.kpiValue} style={{ color: '#0284c7', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {liveTempLoaded
+                      ? (selectedLiveTemp !== null ? `${selectedLiveTemp.toFixed(1)} °C` : 'N/A')
+                      : '...'}
+                    {liveTempLoaded && selectedLiveTemp !== null && (
+                      <span className={styles.liveDot} />
+                    )}
+                  </span>
                 </div>
               </div>
               <div className={styles.kpiItem}>
@@ -154,6 +186,18 @@ export default function AreaAnalysis() {
               </div>
             </div>
           </div>
+
+          {/* Live vs LST contextual note — shown only when live data is available */}
+          {liveTempLoaded && selectedLiveTemp !== null && (
+            <div style={{
+              fontSize: '0.78rem', color: '#64748b', lineHeight: 1.5,
+              padding: '0.5rem 0.75rem', background: '#f0f9ff',
+              border: '1px solid #bae6fd', borderRadius: '8px', marginTop: '-0.5rem'
+            }}>
+              ℹ️ <strong>Live air temp</strong> (from weather service) differs from <strong>predicted surface temp</strong> (our model).
+              Surface temp typically runs <strong>5–15 °C higher</strong> over built-up areas at midday — this gap is the urban heat island effect UrbanLensAI maps.
+            </div>
+          )}
 
           {/* Details Row */}
           <div className={styles.detailsRow}>

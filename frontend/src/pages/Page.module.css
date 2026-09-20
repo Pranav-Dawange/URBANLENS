@@ -45,6 +45,37 @@
   font-size: 0.95rem;
 }
 
+/* ── Live data indicators (shared across all pages) ──────────────────────── */
+.liveDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
+  animation: livePulse 2s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.45; transform: scale(1.35); }
+}
+
+.liveBadge {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #dcfce7;
+  color: #15803d;
+  margin-left: 4px;
+  vertical-align: middle;
+  line-height: 1.6;
+}
+
+
 .controlsSection {
   background: rgba(255, 255, 255, 0.75);
   backdrop-filter: blur(16px);

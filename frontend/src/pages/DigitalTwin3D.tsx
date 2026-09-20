@@ -43,11 +43,11 @@ import type * as GeoJSON from 'geojson';
 import { 
   Thermometer, Flame, Leaf, Building2, Users, LayoutGrid, 
   MapPin, Target, Map, Search, FlaskConical, Scale, 
-  TrendingUp, BarChart3, Bot
+  TrendingUp, BarChart3, Bot, Wind
 } from 'lucide-react';
 
-import { getBuildings3D, getWardsGeoJson, postChat, getWards } from '../api/api';
-import type { BuildingProperties, Ward } from '../api/api';
+import { getBuildings3D, getWardsGeoJson, postChat, getWards, getWardsLiveTemp } from '../api/api';
+import type { BuildingProperties, Ward, WardLiveTemp } from '../api/api';
 import styles from './DigitalTwin3D.module.css';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
@@ -118,6 +118,10 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
   const [chatLoading, setChatLoading] = useState(false);
   const [showAllWards, setShowAllWards] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  // Live temperature data from /wards/live-temperature
+  const [liveData, setLiveData] = useState<WardLiveTemp[]>([]);
+  const [liveDataLoaded, setLiveDataLoaded] = useState(false);
 
   // Keep a ref to wardsData so the Cesium click handler (closure) can access latest value
   const wardsDataRef = useRef<Ward[]>([]);
@@ -474,6 +478,19 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
     }
   }, [chatMessages, chatLoading]);
 
+  // ── Fetch live temperature on mount (non-blocking) ───────────────────────────
+  useEffect(() => {
+    getWardsLiveTemp()
+      .then(res => {
+        setLiveData(res.wards);
+        setLiveDataLoaded(true);
+      })
+      .catch(e => {
+        console.warn('[DigitalTwin3D] live-temperature fetch failed (non-fatal):', e);
+        setLiveDataLoaded(true); // stop loading spinner even on failure
+      });
+  }, []);
+
   // ── Computed values for KPI cards ────────────────────────────────────────────
   const avgLst = wardsData.length
     ? round2(wardsData.reduce((s, w) => s + w.mean_predicted_lst, 0) / wardsData.length)
@@ -489,6 +506,17 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
     : null;
   const hottestWard = wardsData[0] ?? null;
 
+  // City-wide average live air temperature (null if data unavailable / all nulls)
+  const validLiveTemps = liveData.map(w => w.live_air_temperature_c).filter((t): t is number => t !== null);
+  const avgLiveTemp = validLiveTemps.length
+    ? round2(validLiveTemps.reduce((s, t) => s + t, 0) / validLiveTemps.length)
+    : null;
+
+  // Look up live temp for the currently selected ward
+  const selectedWardLiveTemp = selectedWard
+    ? (liveData.find(w => w.ward_id === selectedWard.ward_id)?.live_air_temperature_c ?? null)
+    : null;
+
   return (
     <div className={styles.dashboardWrap} style={mode === 'fullscreen' ? { padding: '1rem', overflowY: 'hidden' } : {}}>
       {/* ── Top 6 KPI Metric Cards ────────────────────────────────────────── */}
@@ -500,8 +528,27 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
           </div>
           <div>
             <div className={styles.kpiVal}>{avgLst !== null ? `${avgLst} °C` : '...'}</div>
-            <div className={styles.kpiLabel}>Average Predicted LST</div>
-            <div className={styles.kpiSub}>(across Pune)</div>
+            <div className={styles.kpiLabel}>Avg Predicted LST</div>
+            <div className={styles.kpiSub}>(model · surface temp)</div>
+          </div>
+        </div>
+
+        {/* Live Air Temperature KPI — real-time from Open-Meteo */}
+        <div className={styles.kpiCard}>
+          <div className={styles.kpiIconWrap} style={{ background: '#e0f2fe', color: '#0284c7' }}>
+            <Wind size={22} strokeWidth={2.5} />
+          </div>
+          <div>
+            <div className={styles.kpiVal} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {liveDataLoaded
+                ? (avgLiveTemp !== null ? `${avgLiveTemp} °C` : 'N/A')
+                : '...'}
+              {liveDataLoaded && avgLiveTemp !== null && (
+                <span className={styles.liveDot} title="Live data from Open-Meteo weather API" />
+              )}
+            </div>
+            <div className={styles.kpiLabel}>Live Air Temp</div>
+            <div className={styles.kpiSub}>(weather API · 2 m)</div>
           </div>
         </div>
 
@@ -719,6 +766,40 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                     </div>
                   </div>
 
+                  {/* Live Air Temperature — clearly distinct from Predicted LST above */}
+                  <div className={styles.statRow}>
+                    <div className={styles.statLeft}>
+                      <Wind size={16} /> Live Air Temp
+                      <span className={styles.liveBadge}>LIVE</span>
+                    </div>
+                    <div className={styles.statRight}>
+                      {liveDataLoaded ? (
+                        selectedWardLiveTemp !== null ? (
+                          <>
+                            <span className={styles.statVal} style={{ color: '#0284c7' }}>
+                              {selectedWardLiveTemp.toFixed(1)} °C
+                            </span>
+                            <span className={styles.liveDot} />
+                          </>
+                        ) : (
+                          <span className={styles.statVal} style={{ color: '#94a3b8' }}>N/A</span>
+                        )
+                      ) : (
+                        <span className={styles.statVal} style={{ color: '#94a3b8' }}>...</span>
+                      )}
+                    </div>
+                  </div>
+                  {/* Contextual note — kept small so it doesn't crowd the panel */}
+                  {liveDataLoaded && selectedWardLiveTemp !== null && (
+                    <div style={{
+                      fontSize: '0.7rem', color: '#94a3b8', lineHeight: 1.4,
+                      padding: '0.25rem 0 0.5rem', borderBottom: '1px solid #f1f5f9'
+                    }}>
+                      Live air temp (weather service) differs from predicted surface temp (our model).
+                      Surface temp typically runs 5–15 °C higher over built-up areas at midday.
+                    </div>
+                  )}
+
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
                       <Leaf size={16} /> NDVI (Vegetation)
@@ -818,7 +899,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                   <strong>
                     ~
                     {Math.round(
-                      selectedWard.mean_population * parseFloat(formatArea(selectedWard.pixel_count))
+                      selectedWard.mean_population * selectedWard.pixel_count
                     ).toLocaleString()}
                   </strong>
                 </div>
