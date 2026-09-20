@@ -1,9 +1,41 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Loader2, Beaker, Leaf, Building2, Calculator, AlertTriangle } from 'lucide-react';
+import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
+import { Loader2, Beaker, Leaf, Building2, Calculator, AlertTriangle, RefreshCw } from 'lucide-react';
 import { getWards, getWardsGeoJson, getNearest, simulate, type SimulationResult } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import * as turf from '@turf/turf';
 import styles from './Page.module.css';
+
+// ---------------------------------------------------------------------------
+// Error boundary — catches any render-time crash in this page so the app
+// never goes entirely blank.  A friendly error card is shown instead.
+// ---------------------------------------------------------------------------
+interface EBState { hasError: boolean; message: string }
+class SimErrorBoundary extends Component<{ children: ReactNode }, EBState> {
+  state: EBState = { hasError: false, message: '' };
+  static getDerivedStateFromError(err: Error): EBState {
+    return { hasError: true, message: err.message };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: '2rem', textAlign: 'center' }}>
+          <AlertTriangle size={40} color="#ef4444" style={{ marginBottom: '1rem' }} />
+          <h2 style={{ color: '#ef4444', marginBottom: '0.5rem' }}>Simulation Page Error</h2>
+          <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>{this.state.message}</p>
+          <button
+            style={{ padding: '0.5rem 1.25rem', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+            onClick={() => this.setState({ hasError: false, message: '' })}
+          >
+            <RefreshCw size={14} style={{ display: 'inline', marginRight: '6px' }} />
+            Try Again
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 
 function cleanWardName(name: string): string {
   return name.replace(/^Admin Ward \d+\s*/i, '').replace(/^- /, '');
@@ -76,15 +108,31 @@ export default function WhatIfSimulation() {
         location_id: nearestLocId,
         changes
       });
+
+      // Guard: if backend ever returns an unexpected shape, surface it clearly
+      if (typeof res.baseline_LST_C !== 'number' || typeof res.simulated_LST_C !== 'number') {
+        throw new Error('Unexpected response from /simulate — missing LST values.');
+      }
+
       setSimResult(res);
-    } catch (err) {
-      setSimError(err instanceof Error ? err.message : 'Simulation failed');
+    } catch (err: unknown) {
+      let message = 'Simulation failed';
+      if (err instanceof Error) {
+        message = err.message;
+      } else if (typeof err === 'object' && err !== null && 'response' in err) {
+        // Axios error — extract backend detail message
+        const axErr = err as { response?: { data?: { detail?: string }; status?: number } };
+        message = axErr.response?.data?.detail ?? `Backend error ${axErr.response?.status ?? ''}`.trim();
+      }
+      setSimError(message);
     } finally {
       setSimLoading(false);
     }
   };
 
+
   return (
+    <SimErrorBoundary>
     <div className={styles.pageWrap}>
       <header className={styles.pageHeader}>
         <h1>What-If Simulation</h1>
@@ -249,17 +297,37 @@ export default function WhatIfSimulation() {
                   </div>
                 </div>
 
-                <div style={{ marginTop: '2rem' }}>
-                  <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.75rem' }}>Changes Applied:</h4>
-                  <ul style={{ listStyleType: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {Object.entries(simResult.changes).map(([key, val]) => (
-                      <li key={key} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem', background: '#f1f5f9', borderRadius: '6px', fontSize: '0.85rem' }}>
-                        <span>{key}</span>
-                        <strong style={{ color: val > 0 ? '#16a34a' : '#ef4444' }}>{val > 0 ? '+' : ''}{val.toFixed(2)}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                {/* Changes applied — null-safe guard prevents crash if key is missing */}
+                {simResult.changes && Object.keys(simResult.changes).length > 0 && (
+                  <div style={{ marginTop: '2rem' }}>
+                    <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.75rem' }}>Changes Applied (deltas):</h4>
+                    <ul style={{ listStyleType: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                      {Object.entries(simResult.changes).map(([key, val]) => (
+                        <li key={key} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem', background: '#f1f5f9', borderRadius: '6px', fontSize: '0.85rem' }}>
+                          <span>{key}</span>
+                          <strong style={{ color: (val as number) > 0 ? '#16a34a' : '#ef4444' }}>{(val as number) > 0 ? '+' : ''}{(val as number).toFixed(2)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* SHAP top contributors (backend returns these when explainer is available) */}
+                {simResult.top_contributors_after_change && simResult.top_contributors_after_change.length > 0 && (
+                  <div style={{ marginTop: '2rem' }}>
+                    <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.75rem' }}>Top Feature Contributions (after change):</h4>
+                    <ul style={{ listStyleType: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      {simResult.top_contributors_after_change.map(({ feature, contribution }) => (
+                        <li key={feature} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0.5rem', background: '#f8fafc', borderRadius: '6px', fontSize: '0.82rem' }}>
+                          <span style={{ color: '#475569' }}>{feature}</span>
+                          <strong style={{ color: contribution > 0 ? '#dc2626' : '#059669' }}>
+                            {contribution > 0 ? '+' : ''}{contribution.toFixed(3)}
+                          </strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
               </div>
             ) : null}
@@ -267,5 +335,7 @@ export default function WhatIfSimulation() {
         </div>
       </div>
     </div>
+    </SimErrorBoundary>
   );
 }
+

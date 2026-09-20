@@ -81,7 +81,10 @@ export interface SimulationResult {
   baseline_LST_C: number;
   simulated_LST_C: number;
   change_C: number;
+  /** Delta changes that were applied (keyed by feature name, e.g. "NDVI") */
   changes: Record<string, number>;
+  disclaimer?: string;
+  top_contributors_after_change?: { feature: string; contribution: number }[];
 }
 
 export interface Hotspot {

@@ -2,19 +2,30 @@
 import pandas as pd
 
 def simulate_scenario(base_feature_row, changes, model, explainer=None):
+    """
+    Simulate a scenario by applying delta changes to the baseline feature row.
+
+    Parameters
+    ----------
+    changes : dict
+        Maps feature name → *delta* value to add to the baseline.
+        e.g. {"NDVI": +0.30} means "increase NDVI by 0.30".
+    """
     baseline_pred = model.predict(base_feature_row)[0]
     simulated_row = base_feature_row.copy()
-    for feature, new_value in changes.items():
+    for feature, delta_value in changes.items():
         if feature not in simulated_row.columns:
             raise ValueError(f"Feature '{feature}' not found in model's feature set")
-        simulated_row[feature] = new_value
+        # Apply as a delta so the slider value is additive, not an absolute override
+        simulated_row[feature] = simulated_row[feature] + delta_value
     simulated_pred = model.predict(simulated_row)[0]
     delta = simulated_pred - baseline_pred
     result = {
         "baseline_LST_C": round(float(baseline_pred), 2),
         "simulated_LST_C": round(float(simulated_pred), 2),
         "change_C": round(float(delta), 2),
-        "changes_applied": changes,
+        # Key renamed from "changes_applied" to "changes" to match the frontend type
+        "changes": changes,
         "disclaimer": "This is a model-based projection, not a guaranteed real-world outcome."
     }
     if explainer is not None:
