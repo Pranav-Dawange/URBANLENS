@@ -487,8 +487,8 @@
 
 /* Action Buttons */
 .actionBtnRow {
-  display: grid;
-  grid-template-columns: 1.1fr 1.3fr 0.9fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.85rem 1.1rem;
   background: #f8fafc;
@@ -496,6 +496,7 @@
 }
 
 .btnPrimary {
+  flex: 1 1 auto;
   background: #2563eb;
   color: #ffffff;
   border: none;
@@ -517,6 +518,7 @@
 }
 
 .btnGreen {
+  flex: 1 1 auto;
   background: #10b981;
   color: #ffffff;
   border: none;
@@ -538,6 +540,7 @@
 }
 
 .btnOutline {
+  flex: 1 1 auto;
   background: #ffffff;
   color: #334155;
   border: 1px solid #cbd5e1;
