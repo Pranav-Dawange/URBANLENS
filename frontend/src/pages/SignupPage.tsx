@@ -21,18 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import styles from './auth.module.css';
 
-/** Returns 1–4 password strength score */
-function getPasswordStrength(pw: string): number {
-  if (pw.length === 0) return 0;
-  let score = 0;
-  if (pw.length >= 8) score++;
-  if (/[A-Z]/.test(pw)) score++;
-  if (/[0-9]/.test(pw)) score++;
-  if (/[^A-Za-z0-9]/.test(pw)) score++;
-  return score;
-}
 
-const strengthLabels = ['', 'Weak', 'Fair', 'Good', 'Strong'];
 
 export default function SignupPage() {
   const navigate = useNavigate();
@@ -66,7 +55,7 @@ export default function SignupPage() {
     return null;
   }
 
-  const pwStrength = getPasswordStrength(password);
+
 
   const validateEmail = (v: string) => {
     const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -77,8 +66,20 @@ export default function SignupPage() {
 
   const validatePassword = (v: string) => {
     if (!v) return 'Password is required.';
-    if (v.length < 8) return 'Password must be at least 8 characters.';
-    return null;
+    
+    const missing: string[] = [];
+    if (v.length < 8) missing.push('8 characters');
+    if (!/[A-Z]/.test(v)) missing.push('one uppercase letter');
+    if (!/[a-z]/.test(v)) missing.push('one lowercase letter');
+    if (!/[0-9]/.test(v)) missing.push('one number');
+    if (!/[^A-Za-z0-9]/.test(v)) missing.push('one special character');
+    
+    if (missing.length === 0) return null;
+    if (missing.length === 1) return `Password must include at least ${missing[0]}.`;
+    if (missing.length === 2) return `Password must include at least ${missing[0]} and ${missing[1]}.`;
+    
+    const last = missing.pop();
+    return `Password must include at least ${missing.join(', ')}, and ${last}.`;
   };
 
   const validateConfirm = (v: string) => {
@@ -229,6 +230,7 @@ export default function SignupPage() {
                     setPasswordErr(null);
                     setError(null);
                   }}
+                  onBlur={(e) => setPasswordErr(validatePassword(e.target.value))}
                   disabled={loading || success}
                   required
                   style={{ paddingRight: '2.75rem' }}
@@ -244,23 +246,6 @@ export default function SignupPage() {
                 </button>
               </div>
 
-              {/* Password strength bar */}
-              {password.length > 0 && (
-                <>
-                  <div className={styles.strengthBar} aria-hidden="true">
-                    {[1, 2, 3, 4].map((seg) => (
-                      <div
-                        key={seg}
-                        className={`${styles.strengthSegment} ${pwStrength >= seg ? styles.active : ''}`}
-                        data-level={pwStrength}
-                      />
-                    ))}
-                  </div>
-                  <p className={styles.strengthLabel}>
-                    {strengthLabels[pwStrength]}
-                  </p>
-                </>
-              )}
 
               {passwordErr && (
                 <p className={styles.fieldError} role="alert">
