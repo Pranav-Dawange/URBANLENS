@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
 import { Loader2, Beaker, Leaf, Building2, Calculator, RefreshCw } from 'lucide-react';
-import { getWards, getWardsGeoJson, getNearest, simulate, type SimulationResult } from '../api/api';
+import { getWards, getNearest, simulate, type SimulationResult } from '../api/api';
 import { useApi } from '../hooks/useApi';
-import * as turf from '@turf/turf';
 import styles from './Page.module.css';
+
 
 // ---------------------------------------------------------------------------
 // Error boundary — catches any render-time crash in this page so the app
@@ -46,9 +46,6 @@ export default function WhatIfSimulation() {
   
   // Wards list for dropdown
   const { data: wardsData, loading: wardsLoading, error: wardsError, execute: fetchWards } = useApi(useCallback(getWards, []));
-  
-  // GeoJSON to compute centroids
-  const { data: geoData, execute: fetchGeo } = useApi(useCallback(getWardsGeoJson, []));
 
   // Simulation State
   const [ndviDelta, setNdviDelta] = useState<number>(0);
@@ -60,10 +57,11 @@ export default function WhatIfSimulation() {
 
   useEffect(() => {
     fetchWards();
-    fetchGeo();
-  }, [fetchWards, fetchGeo]);
+  }, [fetchWards]);
 
-  // When ward changes, find the nearest pixel for simulation
+  // When ward changes, find the nearest pixel for simulation.
+  // Uses pre-computed centroid_lon/centroid_lat from /wards API (DB-side).
+  // Falls back to a Pune PMC centroid if the ward's centroid is somehow absent.
   useEffect(() => {
     async function resolveLocation() {
       setSimResult(null);
@@ -72,14 +70,16 @@ export default function WhatIfSimulation() {
       setNdviDelta(0);
       setNdbiDelta(0);
 
-      if (!selectedWardId || !geoData) return;
+      if (!selectedWardId || !wardsData) return;
 
-      const feature = geoData.features.find(f => f.properties.ward_id === selectedWardId);
-      if (!feature) return;
+      const ward = wardsData.find(w => w.ward_id === selectedWardId);
+      if (!ward) return;
+
+      // Use DB-side centroid (populated by add_ward_centroids.py)
+      const lon = ward.centroid_lon ?? 73.8567;
+      const lat = ward.centroid_lat ?? 18.5204;
 
       try {
-        const centroid = turf.centroid(feature as any);
-        const [lon, lat] = centroid.geometry.coordinates;
         const nearest = await getNearest(lon, lat);
         setNearestLocId(nearest.location_id);
       } catch (err) {
@@ -88,7 +88,7 @@ export default function WhatIfSimulation() {
     }
     
     resolveLocation();
-  }, [selectedWardId, geoData]);
+  }, [selectedWardId, wardsData]);
 
   const handleSimulate = async () => {
     if (nearestLocId === null) return;

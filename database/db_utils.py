@@ -811,7 +811,8 @@ def get_all_wards() -> list[dict]:
         .select(
             "ward_id, ward_name, mean_predicted_lst, max_predicted_lst, "
             "mean_ndvi, mean_ndbi, mean_population, "
-            "pixel_count, priority_score, low_confidence, computed_at"
+            "pixel_count, priority_score, low_confidence, computed_at, "
+            "centroid_lat, centroid_lon"
         )
         .order("priority_score", desc=True)
         .execute()
@@ -819,8 +820,8 @@ def get_all_wards() -> list[dict]:
     rows = resp.data or []
     return [
         {
-            "ward_id":           r.get("ward_id"),
-            "ward_name":         r.get("ward_name"),
+            "ward_id":            r.get("ward_id"),
+            "ward_name":          r.get("ward_name"),
             "mean_predicted_lst": r.get("mean_predicted_lst"),
             "max_predicted_lst":  r.get("max_predicted_lst"),
             "mean_ndvi":          r.get("mean_ndvi"),
@@ -830,6 +831,8 @@ def get_all_wards() -> list[dict]:
             "priority_score":     r.get("priority_score"),
             "low_confidence":     r.get("low_confidence"),
             "computed_at":        r.get("computed_at"),
+            "centroid_lat":       r.get("centroid_lat"),
+            "centroid_lon":       r.get("centroid_lon"),
         }
         for r in rows
     ]
@@ -863,7 +866,8 @@ def get_ward_by_id(ward_id: str) -> dict:
         .select(
             "ward_id, ward_name, mean_predicted_lst, max_predicted_lst, "
             "mean_ndvi, mean_ndbi, mean_population, "
-            "pixel_count, priority_score, low_confidence, computed_at"
+            "pixel_count, priority_score, low_confidence, computed_at, "
+            "centroid_lat, centroid_lon"
         )
         .eq("ward_id", ward_id)
         .limit(1)
@@ -887,6 +891,8 @@ def get_ward_by_id(ward_id: str) -> dict:
         "priority_score":     r.get("priority_score"),
         "low_confidence":     r.get("low_confidence"),
         "computed_at":        r.get("computed_at"),
+        "centroid_lat":       r.get("centroid_lat"),
+        "centroid_lon":       r.get("centroid_lon"),
     }
 
 

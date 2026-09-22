@@ -131,7 +131,11 @@ export interface Ward {
   priority_score: number;
   low_confidence: boolean;
   computed_at: string;
+  /** Pre-computed centroid coordinates (populated by add_ward_centroids.py). */
+  centroid_lat?: number;
+  centroid_lon?: number;
 }
+
 
 export interface WardLiveTemp extends Ward {
   live_air_temperature_c: number | null;

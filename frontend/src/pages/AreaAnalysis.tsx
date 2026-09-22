@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2, Wind } from 'lucide-react';
-import { getWards, getWardsGeoJson, getNearest, getExplanation, getWardsLiveTemp, type Explanation, type WardLiveTemp } from '../api/api';
+import { getWards, getNearest, getExplanation, getWardsLiveTemp, type Explanation, type WardLiveTemp } from '../api/api';
 import { useApi } from '../hooks/useApi';
-import * as turf from '@turf/turf';
 import styles from './Page.module.css';
+
 
 function round2(val: number | null | undefined): string {
   if (val == null) return 'N/A';
@@ -25,9 +25,7 @@ export default function AreaAnalysis() {
   // 1. Fetch Wards list for dropdown
   const { data: wardsData, loading: wardsLoading, error: wardsError, execute: fetchWards } = useApi(useCallback(getWards, []));
   
-  // 2. Fetch GeoJSON to compute centroids for SHAP
-  const { data: geoData, execute: fetchGeo } = useApi(useCallback(getWardsGeoJson, []));
-  
+
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [explainLoading, setExplainLoading] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
@@ -38,30 +36,33 @@ export default function AreaAnalysis() {
 
   useEffect(() => {
     fetchWards();
-    fetchGeo();
     // Fetch live temperatures non-blocking
     getWardsLiveTemp()
       .then(res => { setLiveTemps(res.wards); setLiveTempLoaded(true); })
       .catch(() => setLiveTempLoaded(true));
-  }, [fetchWards, fetchGeo]);
+  }, [fetchWards]);
 
+  // Load SHAP explanation when the selected ward changes.
+  // Uses pre-computed centroid_lon/centroid_lat from /wards API (DB-side).
+  // Falls back to Pune PMC centroid if centroid fields are absent.
   useEffect(() => {
     async function loadExplanation() {
-      if (!selectedWardId || !geoData) {
+      if (!selectedWardId || !wardsData) {
         setExplanation(null);
         return;
       }
-      
-      const feature = geoData.features.find(f => f.properties.ward_id === selectedWardId);
-      if (!feature) return;
+
+      const ward = wardsData.find(w => w.ward_id === selectedWardId);
+      if (!ward) return;
+
+      // Use DB-side centroid (populated by add_ward_centroids.py)
+      const lon = ward.centroid_lon ?? 73.8567;
+      const lat = ward.centroid_lat ?? 18.5204;
 
       setExplainLoading(true);
       setExplainError(null);
       try {
-        const centroid = turf.centroid(feature as any);
-        const [lon, lat] = centroid.geometry.coordinates;
-        
-        // Find nearest pixel
+        // Find nearest pixel to the ward centroid
         const nearest = await getNearest(lon, lat);
         // Fetch SHAP explanation
         const expl = await getExplanation(nearest.location_id);
@@ -74,7 +75,7 @@ export default function AreaAnalysis() {
     }
     
     loadExplanation();
-  }, [selectedWardId, geoData]);
+  }, [selectedWardId, wardsData]);
 
   const selectedWard = wardsData?.find(w => w.ward_id === selectedWardId);
   // Look up the live air temp for the selected ward

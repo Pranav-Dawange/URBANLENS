@@ -186,29 +186,32 @@ def add_ward_centroids(dry_run: bool = False) -> None:
         print("\n[DRY-RUN] Skipping Supabase upsert.")
         return
 
-    print("\n[5/5] Upserting centroids into ward_summary...")
-    records = [
-        {
-            "ward_id":      row["ward_id"],
-            "centroid_lat": round(float(row["centroid_lat"]), 6),
-            "centroid_lon": round(float(row["centroid_lon"]), 6),
-        }
-        for _, row in centroids.iterrows()
-    ]
+    print("\n[5/5] Updating centroids in ward_summary (one UPDATE per ward)...")
+    # Use .update().eq() instead of .upsert() to avoid the NOT NULL constraint
+    # on ward_name: upsert sends a partial INSERT on conflict miss, which Postgres
+    # rejects.  update() only touches rows that already exist, so only
+    # centroid_lat / centroid_lon are modified.
+    updated = 0
+    errors  = 0
+    for _, row in centroids.iterrows():
+        ward_id     = row["ward_id"]
+        cent_lat    = round(float(row["centroid_lat"]), 6)
+        cent_lon    = round(float(row["centroid_lon"]), 6)
+        try:
+            supabase.table("ward_summary").update(
+                {"centroid_lat": cent_lat, "centroid_lon": cent_lon}
+            ).eq("ward_id", ward_id).execute()
+            updated += 1
+            print(f"  Updated {ward_id}: lat={cent_lat}, lon={cent_lon}")
+        except Exception as exc:
+            print(f"  [ERROR] Failed to update {ward_id}: {exc}")
+            errors += 1
 
-    try:
-        supabase.table("ward_summary").upsert(records).execute()
-        print(f"  Upserted centroid_lat/centroid_lon for {len(records)} wards. ✅")
-    except Exception as exc:
-        print(f"\n[ERROR] Upsert failed: {exc}")
-        print(
-            "\nIf the columns don't exist yet, run this SQL in the Supabase SQL Editor:\n"
-            "  ALTER TABLE ward_summary\n"
-            "    ADD COLUMN IF NOT EXISTS centroid_lat REAL,\n"
-            "    ADD COLUMN IF NOT EXISTS centroid_lon REAL;\n"
-            "Then re-run this script."
-        )
-        raise
+    if errors == 0:
+        print(f"\n  All {updated} wards updated successfully. OK")
+    else:
+        print(f"\n  {updated} updated, {errors} failed.")
+        raise RuntimeError(f"{errors} ward centroid update(s) failed — check output above.")
 
 
 if __name__ == "__main__":
