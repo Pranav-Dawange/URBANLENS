@@ -145,6 +145,39 @@
   margin-top: 0.3rem;
 }
 
+/* ── Municipal access badge ──────────────────────────── */
+.accessBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(20, 184, 166, 0.08);
+  border: 1px solid rgba(20, 184, 166, 0.3);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(94, 234, 212, 0.9);
+  /* subtle pulse glow */
+  box-shadow: 0 0 10px rgba(20, 184, 166, 0.12);
+}
+
+.accessBadgeDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #14b8a6;
+  box-shadow: 0 0 5px #14b8a6;
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.75); }
+}
+
 /* ── Form elements ──────────────────────────────────────────────── */
 .formTitle {
   font-size: 1rem;

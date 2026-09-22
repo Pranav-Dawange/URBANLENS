@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Bot, LogOut, UserCircle2 } from 'lucide-react';
+import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Bot, LogOut, UserCircle2, Scan } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import styles from './Sidebar.module.css';
 
@@ -14,7 +14,21 @@ export default function Sidebar() {
 
   return (
     <aside className={styles.sidebar}>
-      <nav className={styles.nav}>
+      <div>
+        <div className={styles.brandSection}>
+          <div className={styles.brandHeader}>
+            <div className={styles.brandIcon} aria-hidden="true">
+              <Scan size={16} color="#fff" strokeWidth={2} />
+            </div>
+            <span className={styles.brandName}>UrbanLensAI</span>
+          </div>
+          <div className={styles.accessBadge}>
+            <span className={styles.accessBadgeDot}></span>
+            Municipal Dashboard Access
+          </div>
+        </div>
+
+        <nav className={styles.nav}>
         <NavLink
           to="/"
           className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
@@ -71,6 +85,7 @@ export default function Sidebar() {
           <span>Ask UrbanLensAI</span>
         </NavLink>
       </nav>
+      </div>
 
       {/* User info + Logout at sidebar bottom */}
       <div className={styles.userSection}>

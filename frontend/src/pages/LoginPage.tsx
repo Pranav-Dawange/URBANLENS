@@ -77,6 +77,10 @@ export default function LoginPage() {
           </div>
           <span className={styles.brandName}>UrbanLensAI</span>
           <span className={styles.brandTagline}>Pune Urban Heat Digital Twin</span>
+          <span className={styles.accessBadge}>
+            <span className={styles.accessBadgeDot}></span>
+            Municipal Dashboard Access
+          </span>
         </div>
 
         <p className={styles.formTitle}>Sign in to your account</p>

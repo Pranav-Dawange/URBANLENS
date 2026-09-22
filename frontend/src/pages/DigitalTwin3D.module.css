@@ -176,38 +176,7 @@
   margin-top: 1px;
 }
 
-/* View switcher bottom-left */
-.viewSwitch {
-  position: absolute;
-  bottom: 16px;
-  left: 16px;
-  z-index: 100;
-  display: flex;
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  padding: 3px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-}
 
-.switchBtn {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.35rem 0.85rem;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.switchBtnActive {
-  background: #2563eb;
-  color: #ffffff;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
-}
 
 /* Stepped Legend bottom-right */
 .steppedLegend {

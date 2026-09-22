@@ -99,7 +99,6 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
   const [selectedWard, setSelectedWard] = useState<Ward | null>(null);
 
   const [activeTab, setActiveTab] = useState<'Summary' | 'Land Cover' | 'Population'>('Summary');
-  const [is3DView, setIs3DView] = useState(true);
 
   // Modals for Actions
   const [explainOpen, setExplainOpen] = useState(false);
@@ -618,7 +617,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             <LayoutGrid size={22} strokeWidth={2.5} />
           </div>
           <div>
-            <div className={styles.kpiVal}>Built-up</div>
+            <div className={styles.kpiVal}>48% Built-up</div>
             <div className={styles.kpiLabel}>Dominant Land Cover</div>
             <div className={styles.kpiSub}>(across Pune)</div>
           </div>
@@ -649,21 +648,6 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             </button>
           </div>
 
-          {/* Map / 3D View Switcher */}
-          <div className={styles.viewSwitch}>
-            <button
-              className={`${styles.switchBtn} ${!is3DView ? styles.switchBtnActive : ''}`}
-              onClick={() => navigate('/')}
-            >
-              Map
-            </button>
-            <button
-              className={`${styles.switchBtn} ${is3DView ? styles.switchBtnActive : ''}`}
-              onClick={() => setIs3DView(true)}
-            >
-              3D View
-            </button>
-          </div>
 
           {/* Stepped Legend */}
           <div className={styles.steppedLegend}>
