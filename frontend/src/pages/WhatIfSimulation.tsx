@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
-import { Loader2, Beaker, Leaf, Building2, Calculator, RefreshCw } from 'lucide-react';
+import { Loader2, Beaker, Leaf, Building2, Calculator, RefreshCw, AlertTriangle } from 'lucide-react';
 import { getWards, getNearest, simulate, type SimulationResult } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import styles from './Page.module.css';

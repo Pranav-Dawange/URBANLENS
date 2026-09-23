@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet';
-import { Flame, Loader2, Search, Map } from 'lucide-react';
-import { getHotspots, getExplanation, type Hotspot, type Explanation } from '../api/api';
+import { Flame, Loader2, Search, Map, MapPin } from 'lucide-react';
+import {
+  getHotspots, getExplanation, locateWard,
+  type Hotspot, type Explanation, type WardLocateResponse,
+} from '../api/api';
 import { useApi } from '../hooks/useApi';
 import type { LatLngBoundsExpression } from 'leaflet';
 import styles from './Page.module.css';
@@ -40,9 +43,55 @@ export default function HeatHotspots() {
   const [explainLoading, setExplainLoading] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
 
+  // ── Bulk ward lookup: pre-fetch ward names for ALL hotspots after load ────
+  // Keyed by location_id → WardLocateResponse (or undefined while loading)
+  const [wardMap, setWardMap] = useState<Record<number, WardLocateResponse>>({});
+  const [wardMapLoading, setWardMapLoading] = useState(false);
+
+  // Still keep per-selected-hotspot ward result so the detail panel
+  // and the selected row can show it instantly without waiting for the map.
+  const [wardResult, setWardResult]   = useState<WardLocateResponse | null>(null);
+  const [wardLoading, setWardLoading] = useState(false);
+
   useEffect(() => {
     fetchHotspots();
   }, [fetchHotspots]);
+
+  // After hotspots load, pre-fetch ward names for all of them in batches of 10
+  // so every table row shows a real ward name without requiring a row click.
+  useEffect(() => {
+    if (!hotspots || hotspots.length === 0) return;
+
+    let cancelled = false;
+    const BATCH = 10;
+
+    async function prefetchAllWards() {
+      setWardMapLoading(true);
+      const result: Record<number, WardLocateResponse> = {};
+
+      for (let i = 0; i < hotspots.length; i += BATCH) {
+        if (cancelled) break;
+        const batch = hotspots.slice(i, i + BATCH);
+        const settled = await Promise.allSettled(
+          batch.map(hs => locateWard(hs.longitude, hs.latitude))
+        );
+        settled.forEach((s, idx) => {
+          const id = batch[idx].location_id;
+          if (s.status === 'fulfilled') {
+            result[id] = s.value;
+          } else {
+            result[id] = { found: false, message: 'Lookup failed' };
+          }
+        });
+        // Flush each batch so rows fill in progressively
+        if (!cancelled) setWardMap({ ...result });
+      }
+      if (!cancelled) setWardMapLoading(false);
+    }
+
+    prefetchAllWards();
+    return () => { cancelled = true; };
+  }, [hotspots]);
 
   // When a hotspot is clicked, fetch its SHAP explanation
   useEffect(() => {
@@ -64,6 +113,26 @@ export default function HeatHotspots() {
     }
     loadExpl();
   }, [selectedHotspot]);
+
+  // When a hotspot is selected, also resolve its ward from the pre-fetched map
+  // (instant if already loaded) — used in the detail panel below the map.
+  useEffect(() => {
+    if (!selectedHotspot) {
+      setWardResult(null);
+      return;
+    }
+    const cached = wardMap[selectedHotspot.location_id];
+    if (cached) {
+      setWardResult(cached);
+      return;
+    }
+    // Fallback: fetch individually if not yet in map
+    setWardLoading(true);
+    locateWard(selectedHotspot.longitude, selectedHotspot.latitude)
+      .then(r => setWardResult(r))
+      .catch(() => setWardResult({ found: false, message: 'Ward lookup unavailable' }))
+      .finally(() => setWardLoading(false));
+  }, [selectedHotspot, wardMap]);
 
   // Color scale: rank 1–5 (darkest red) → rank 51–100 (amber/yellow)
   const getMarkerColor = (rank: number) => {
@@ -108,12 +177,13 @@ export default function HeatHotspots() {
 
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <thead>
+                  <thead>
                   <tr>
                     <th>Rank</th>
                     <th>Loc ID</th>
                     <th>LST (°C)</th>
                     <th>Lat, Lon</th>
+                    <th>Ward</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -132,6 +202,41 @@ export default function HeatHotspots() {
                       <td><strong>{hs.predicted_lst.toFixed(2)}</strong></td>
                       <td style={{ fontSize: '0.78rem', color: '#64748b' }}>
                         {hs.latitude.toFixed(4)}, {hs.longitude.toFixed(4)}
+                      </td>
+                      <td style={{ fontSize: '0.78rem', minWidth: '130px' }}>
+                        {(() => {
+                          const wr = wardMap[hs.location_id];
+                          const isSelected = selectedHotspot?.location_id === hs.location_id;
+                          if (!wr) {
+                            // Not yet fetched — show subtle loading shimmer
+                            return (
+                              <span style={{ color: '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                {wardMapLoading ? <Loader2 size={10} style={{ animation: 'spin 1s linear infinite' }} /> : '—'}
+                              </span>
+                            );
+                          }
+                          if (wr.found) {
+                            const name = wr.ward_name;
+                            return (
+                              <span style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                background: isSelected ? '#dbeafe' : '#f0f9ff',
+                                color: isSelected ? '#1d4ed8' : '#0369a1',
+                                borderRadius: '4px', padding: '2px 6px',
+                                fontWeight: isSelected ? 700 : 500,
+                                fontSize: '0.74rem',
+                                border: isSelected ? '1px solid #93c5fd' : '1px solid #bae6fd',
+                              }}>
+                                <MapPin size={10} />{name}
+                              </span>
+                            );
+                          }
+                          return (
+                            <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.74rem' }}>
+                              Outside PMC
+                            </span>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}
@@ -222,13 +327,63 @@ export default function HeatHotspots() {
               </MapContainer>
             </div>
 
-            {/* SHAP explanation panel for selected hotspot */}
+            {/* Detail panel: ward + SHAP explanation for selected hotspot */}
             {selectedHotspot && (
               <div className={styles.card} style={{ marginTop: '1.5rem' }}>
-                <div className={styles.cardHeader}>
+                {/* ── Hotspot detail header ── */}
+                <div className={styles.cardHeader} style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                   <Search size={18} color="#eab308" />
-                  <h3>Pixel Explanation — Location {selectedHotspot.location_id} (Rank #{selectedHotspot.rank})</h3>
+                  <h3 style={{ flex: 1 }}>Pixel Explanation — Location {selectedHotspot.location_id} (Rank #{selectedHotspot.rank})</h3>
                 </div>
+
+                {/* ── Ward name badge strip ── */}
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: '0.75rem',
+                  padding: '0.5rem 0.75rem 0.75rem',
+                  borderBottom: '1px solid #f1f5f9',
+                  flexWrap: 'wrap',
+                  fontSize: '0.82rem',
+                  color: '#475569',
+                }}>
+                  <span>
+                    <strong>LST:</strong> {selectedHotspot.predicted_lst.toFixed(2)} °C
+                  </span>
+                  <span>
+                    <strong>Coords:</strong> {selectedHotspot.latitude.toFixed(5)}, {selectedHotspot.longitude.toFixed(5)}
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <strong>Ward:</strong>
+                    {wardLoading ? (
+                      <span style={{ color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> Locating ward…
+                      </span>
+                    ) : wardResult?.found ? (
+                      <span style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                        background: 'linear-gradient(135deg, #dbeafe 0%, #ede9fe 100%)',
+                        color: '#1d4ed8',
+                        border: '1px solid #bfdbfe',
+                        borderRadius: '6px',
+                        padding: '3px 10px',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        letterSpacing: '0.01em',
+                      }}>
+                        <MapPin size={12} color="#6366f1" />
+                        {wardResult.ward_name}
+                      </span>
+                    ) : (
+                      <span style={{
+                        color: '#94a3b8', fontStyle: 'italic', fontSize: '0.78rem',
+                        background: '#f8fafc', border: '1px solid #e2e8f0',
+                        borderRadius: '6px', padding: '2px 8px',
+                      }}>
+                        Outside PMC ward boundaries
+                      </span>
+                    )}
+                  </span>
+                </div>
+
                 <div className={styles.shapContainer}>
                   {explainLoading ? (
                     <div className={styles.loadingState}><Loader2 size={16} className={styles.spin} /> Analysing local pixel drivers...</div>

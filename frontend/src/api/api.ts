@@ -17,6 +17,7 @@
  *   GET  /wards/{ward_id}             → single ward object
  *   GET  /wards/live-temperature      → { wards: […], … }
  *   GET  /buildings-3d?limit=N        → GeoJSON FeatureCollection of enriched buildings
+ *   GET  /wards/locate?lon=&lat=      → { found, ward_id?, ward_name? } — point-in-polygon lookup
  */
 
 import axios from 'axios';
@@ -207,6 +208,28 @@ export async function getWard(wardId: string): Promise<Ward> {
 
 export async function getWardsLiveTemp(): Promise<LiveTempResponse> {
   const res = await apiClient.get<LiveTempResponse>('/wards/live-temperature');
+  return res.data;
+}
+
+// ─── Ward locate (point-in-polygon) ──────────────────────────────────────────
+
+/**
+ * Response from GET /wards/locate.
+ * Reuses the same 15 PMC ward boundaries as the build_ward_summary.py pipeline.
+ */
+export type WardLocateResponse =
+  | { found: true;  ward_id: string; ward_name: string }
+  | { found: false; message: string };
+
+/**
+ * Given a WGS-84 lon/lat, return the PMC ward that contains that point.
+ * If the point falls outside all 15 ward polygons (~53-59% of grid points do,
+ * a known coverage limitation), `found` will be false.
+ */
+export async function locateWard(lon: number, lat: number): Promise<WardLocateResponse> {
+  const res = await apiClient.get<WardLocateResponse>('/wards/locate', {
+    params: { lon, lat },
+  });
   return res.data;
 }
 

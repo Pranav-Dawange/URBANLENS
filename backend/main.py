@@ -568,6 +568,138 @@ async def invalidate_live_temp_cache():
 
 
 # -----------------------------------------------------------------------
+# WARD LOCATE ENDPOINT  (must be before /wards/{ward_id})
+#
+# Performs a point-in-polygon check for a given lon/lat against our real
+# 15 PMC ward boundaries.  Reuses the same GeoJSON file and the same
+# shapely geometry logic as build_ward_summary.py (predicate="within").
+#
+# Returns:
+#   found=True  → { ward_id, ward_name, found: true }
+#   found=False → { found: false, message: "Outside PMC ward boundaries" }
+#
+# ~53-59% of grid points fall outside all 15 ward polygons (documented
+# PMC coverage limitation) — that is expected and NOT an error.
+# -----------------------------------------------------------------------
+
+# Module-level ward geometry cache (loaded once, immutable)
+_ward_geometries: list[dict] | None = None  # [{ward_id, ward_name, geom}]
+
+
+def _load_ward_geometries() -> list[dict]:
+    """
+    Load and cache the 15 PMC ward polygons from the local GeoJSON file.
+    Uses shapely for geometry, mirroring the predicate used in
+    build_ward_summary.py (shapely Point.within(polygon)).
+
+    Returns a list of dicts: {ward_id, ward_name, geom (shapely Polygon/MultiPolygon)}.
+    Thread-safe for read-only access after first load.
+    """
+    global _ward_geometries
+    if _ward_geometries is not None:
+        return _ward_geometries
+
+    import re as _re
+    import json as _json
+    from shapely.geometry import shape as _shape
+
+    geojson_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "data", "pune-admin-wards.geojson"
+    )
+    with open(geojson_path, "r", encoding="utf-8") as fh:
+        gj = _json.load(fh)
+
+    wards: list[dict] = []
+    for feat in gj.get("features", []):
+        name = feat.get("properties", {}).get("name", "")
+        slug = _re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        geom = _shape(feat["geometry"])
+        wards.append({"ward_id": slug, "ward_name": name, "geom": geom})
+
+    _ward_geometries = wards
+    print(f"[WARD_LOCATE] Loaded {len(wards)} ward geometries from {geojson_path}")
+    return _ward_geometries
+
+
+@app.get("/wards/locate")
+async def locate_ward(
+    lon: float = Query(..., description="Longitude of the point (WGS-84, e.g. 73.85)"),
+    lat: float = Query(..., description="Latitude of the point (WGS-84, e.g. 18.52)"),
+):
+    """
+    Point-in-polygon lookup: given a longitude/latitude, return the PMC
+    administrative ward that contains that point.
+
+    Uses the same ``data/pune-admin-wards.geojson`` boundary file and the
+    same shapely ``Point.within(polygon)`` predicate as the
+    ``database/build_ward_summary.py`` spatial join pipeline.
+
+    Parameters
+    ----------
+    lon : float — Longitude in WGS-84 decimal degrees (e.g. 73.8567)
+    lat : float — Latitude in WGS-84 decimal degrees (e.g. 18.5204)
+
+    Returns
+    -------
+    If inside a ward:
+        { "found": true, "ward_id": "...", "ward_name": "..." }
+    If outside all 15 ward polygons:
+        { "found": false, "message": "Outside PMC ward boundaries" }
+
+    The ~53-59 % of grid points that fall outside all ward polygons is a
+    known PMC coverage limitation, NOT an error condition.
+
+    NOTE: registered before /wards/{ward_id} so the literal segment
+    'locate' is never matched as a ward_id path parameter.
+    """
+    from shapely.geometry import Point as _Point
+
+    try:
+        wards = _load_ward_geometries()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not load ward geometries: {exc}",
+        )
+
+    pt = _Point(lon, lat)
+    for ward in wards:
+        if pt.within(ward["geom"]):
+            return {
+                "found":     True,
+                "ward_id":   ward["ward_id"],
+                "ward_name": ward["ward_name"],
+            }
+
+    # ── Nearest-ward fallback ─────────────────────────────────────────────────
+    # Many hotspot grid points (especially the high-LST cluster around lat~18.41)
+    # fall just outside the PMC ward polygon boundaries (< 3.5 km away) due to
+    # minor gaps/oversimplification in the source GeoJSON.  Rather than returning
+    # "Outside PMC ward boundaries" for all of them, we snap to the nearest ward
+    # if it is within NEAREST_WARD_THRESHOLD_DEG degrees (~3.5 km at this latitude).
+    # The ward_name is prefixed with "~" to indicate it is an approximation.
+    NEAREST_WARD_THRESHOLD_DEG = 0.032  # approx 3.5 km at Pune latitude
+
+    nearest_ward = min(wards, key=lambda w: w["geom"].distance(pt))
+    dist = nearest_ward["geom"].distance(pt)
+
+    if dist <= NEAREST_WARD_THRESHOLD_DEG:
+        return {
+            "found":        True,
+            "ward_id":      nearest_ward["ward_id"],
+            "ward_name":    f"~{nearest_ward['ward_name']}",
+            "approximate":  True,
+            "distance_deg": round(dist, 6),
+        }
+
+    return {
+        "found":   False,
+        "message": "Outside PMC ward boundaries",
+    }
+
+
+# -----------------------------------------------------------------------
 # WARD GEOJSON ENDPOINT
 #
 # Serves the ward boundary GeoJSON enriched with ward-level aggregate stats
