@@ -192,7 +192,9 @@ export async function getHotspots(): Promise<Hotspot[]> {
 }
 
 export async function postChat(payload: ChatRequest): Promise<ChatResponse> {
-  const res = await apiClient.post<ChatResponse>('/chat', payload);
+  const res = await apiClient.post<ChatResponse>('/chat', payload, {
+    timeout: 120_000, // 120s — backend Ollama timeout is 90s; give extra headroom
+  });
   return res.data;
 }
 

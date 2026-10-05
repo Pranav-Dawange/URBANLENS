@@ -61,6 +61,7 @@ export default function HeatHotspots() {
   // so every table row shows a real ward name without requiring a row click.
   useEffect(() => {
     if (!hotspots || hotspots.length === 0) return;
+    const currentHotspots = hotspots;
 
     let cancelled = false;
     const BATCH = 10;
@@ -69,9 +70,9 @@ export default function HeatHotspots() {
       setWardMapLoading(true);
       const result: Record<number, WardLocateResponse> = {};
 
-      for (let i = 0; i < hotspots.length; i += BATCH) {
+      for (let i = 0; i < currentHotspots.length; i += BATCH) {
         if (cancelled) break;
-        const batch = hotspots.slice(i, i + BATCH);
+        const batch = currentHotspots.slice(i, i + BATCH);
         const settled = await Promise.allSettled(
           batch.map(hs => locateWard(hs.longitude, hs.latitude))
         );

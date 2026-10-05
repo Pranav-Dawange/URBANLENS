@@ -19,6 +19,38 @@ function cleanWardName(name: string): string {
   return name.replace(/^Admin Ward \d+\s*/i, '').replace(/^- /, '');
 }
 
+// Maps raw ML feature names → plain English labels + description for admins
+const FEATURE_LABELS: Record<string, { label: string; icon: string; description: string }> = {
+  NDBI_nbhd16_mean:   { label: 'Concrete & Buildings (local area)',   icon: '🏗️', description: 'How much concrete and built-up surface is in the surrounding area — more concrete = more heat retained' },
+  NDBI_wnbhd_mean:    { label: 'Concrete & Buildings (wider area)',   icon: '🏙️', description: 'Built-up intensity across a wider neighbourhood radius' },
+  NDBI_nbhd16_std:    { label: 'Building Density Variation',          icon: '📊', description: 'How unevenly buildings and open spaces are distributed across the area' },
+  NDVI_nbhd16_mean:   { label: 'Green Cover (local area)',            icon: '🌳', description: 'Average vegetation/tree cover nearby — more green = cooler temperatures' },
+  NDVI_wnbhd_mean:    { label: 'Green Cover (wider area)',            icon: '🌿', description: 'Vegetation density across a wider neighbourhood' },
+  NDWI_nbhd16_mean:   { label: 'Water Bodies Nearby',                 icon: '💧', description: 'Presence of water (rivers, lakes, ponds) which cool surrounding air' },
+  LC_30:              { label: 'Land Use Type',                       icon: '🗺️', description: 'Dominant land cover category (urban, vegetation, water, bare soil)' },
+  dist_from_center:   { label: 'Distance from City Centre',           icon: '📍', description: 'How far the area is from Pune\'s city centre — closer areas tend to be denser and hotter' },
+  Elevation:          { label: 'Terrain Elevation',                   icon: '⛰️', description: 'Height above sea level — higher elevation is generally cooler' },
+  Built_minus_Green:  { label: 'Concrete vs. Green Balance',          icon: '⚖️', description: 'Net difference between built-up areas and green cover — higher means more concrete than trees' },
+  population:         { label: 'Population Density',                  icon: '👥', description: 'How many people live per unit area — denser areas generate more heat' },
+  slope:              { label: 'Terrain Slope',                       icon: '📐', description: 'Steepness of the terrain which affects airflow and heat trapping' },
+};
+
+function getFriendlyFeature(raw: string): { label: string; icon: string; description: string } {
+  if (FEATURE_LABELS[raw]) return FEATURE_LABELS[raw];
+  // Fallback: clean up underscores and capitalise
+  const cleaned = raw.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  return { label: cleaned, icon: '📌', description: raw };
+}
+
+// Classify population density into human-readable category
+function classifyDensity(popPerPixel: number): { label: string; color: string } {
+  if (popPerPixel < 10)  return { label: 'Low density',    color: '#16a34a' };
+  if (popPerPixel < 30)  return { label: 'Medium density', color: '#d97706' };
+  if (popPerPixel < 60)  return { label: 'High density',   color: '#ef4444' };
+  return                        { label: 'Very high density', color: '#9f1239' };
+}
+
+
 export default function AreaAnalysis() {
   const [selectedWardId, setSelectedWardId] = useState<string>('');
   
@@ -234,16 +266,34 @@ export default function AreaAnalysis() {
                 <Users size={18} color="#475569" />
                 <h3>Population Profile</h3>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }} className={styles.textBlock}>
-                  <span>Density:</span>
-                  <strong>{Math.round(selectedWard.mean_population).toLocaleString()} / pixel</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }} className={styles.textBlock}>
-                  <span>Est. Ward Population:</span>
-                  {/* mean_population is people-per-pixel; total = mean_population × pixel_count */}
-                  <strong>~{Math.round((selectedWard.mean_population ?? 0) * (selectedWard.pixel_count ?? 0)).toLocaleString()}</strong>
-                </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {(() => {
+                  const popPerPixel = selectedWard.mean_population ?? 0;
+                  const totalPop = Math.round(popPerPixel * (selectedWard.pixel_count ?? 0));
+                  const density = classifyDensity(popPerPixel);
+                  return (
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className={styles.textBlock}>
+                        <span>Estimated Total Population</span>
+                        <strong style={{ fontSize: '1.1rem' }}>~{totalPop.toLocaleString()}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className={styles.textBlock}>
+                        <span>Density Category</span>
+                        <strong style={{ color: density.color }}>{density.label}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className={styles.textBlock}>
+                        <span>Ward Area</span>
+                        <strong>{formatArea(selectedWard.pixel_count)} km²</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className={styles.textBlock}>
+                        <span>Heat Risk per Resident</span>
+                        <strong style={{ color: selectedWard.mean_predicted_lst > 39 ? '#ef4444' : '#d97706' }}>
+                          {selectedWard.mean_predicted_lst > 39 ? 'High' : 'Moderate'}
+                        </strong>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -251,9 +301,9 @@ export default function AreaAnalysis() {
             <div className={styles.card}>
               <div className={styles.cardHeader}>
                 <Search size={18} color="#eab308" />
-                <h3>Why is it hot? (SHAP Drivers)</h3>
+                <h3>What's Making This Area Hot?</h3>
               </div>
-              
+
               <div className={styles.shapContainer}>
                 {explainLoading ? (
                   <div className={styles.loadingState}><Loader2 size={16} className={styles.spin} /> Analyzing temperature drivers...</div>
@@ -261,34 +311,44 @@ export default function AreaAnalysis() {
                   <div className={styles.errorState}>{explainError}</div>
                 ) : explanation ? (
                   <div className={styles.shapList}>
-                    <p className={styles.textBlock} style={{ marginBottom: '1rem', fontSize: '0.85rem' }}>
-                      Random Forest TreeExplainer decomposed the actual drivers for the ward centroid (Base LST: {round2(explanation.base_value)} °C):
+                    <p className={styles.textBlock} style={{ marginBottom: '1rem', fontSize: '0.85rem', color: '#64748b' }}>
+                      Our AI model identified the following factors driving the heat in this ward
+                      (baseline temperature: <strong>{round2(explanation.base_value)} °C</strong>).
+                      Red = heating up &nbsp;|&nbsp; Blue = cooling down
                     </p>
-                    {explanation.top_contributors.map((contrib, idx) => (
-                      <div key={idx} className={styles.shapItem}>
-                        <div className={styles.shapLabelRow}>
-                          <span className={styles.shapFeature}>{contrib.feature}</span>
-                          <strong style={{ color: contrib.contribution > 0 ? '#ef4444' : '#3b82f6' }}>
-                            {contrib.contribution > 0 ? '+' : ''}{round2(contrib.contribution)} °C
-                          </strong>
+                    {explanation.top_contributors.map((contrib, idx) => {
+                      const { label, description } = getFriendlyFeature(contrib.feature);
+                      const isHeating = contrib.contribution > 0;
+                      return (
+                        <div key={idx} className={styles.shapItem} title={description}>
+                          <div className={styles.shapLabelRow}>
+                            <span className={styles.shapFeature}>
+                              {label}
+                              <span style={{ marginLeft: '6px', fontSize: '0.72rem', color: '#94a3b8', cursor: 'help' }} title={description}>ⓘ</span>
+                            </span>
+                            <strong style={{ color: isHeating ? '#ef4444' : '#3b82f6', whiteSpace: 'nowrap' }}>
+                              {isHeating ? '▲' : '▼'} {isHeating ? '+' : ''}{round2(contrib.contribution)} °C
+                            </strong>
+                          </div>
+                          <div className={styles.shapBarTrack}>
+                            <div
+                              className={styles.shapBarFill}
+                              style={{
+                                width: `${Math.min(100, Math.abs(contrib.contribution) * 20)}%`,
+                                background: isHeating ? '#ef4444' : '#3b82f6'
+                              }}
+                            />
+                          </div>
                         </div>
-                        <div className={styles.shapBarTrack}>
-                          <div 
-                            className={styles.shapBarFill} 
-                            style={{ 
-                              width: `${Math.min(100, Math.abs(contrib.contribution) * 20)}%`,
-                              background: contrib.contribution > 0 ? '#ef4444' : '#3b82f6'
-                            }} 
-                          />
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className={styles.textBlock}>No explanation data available.</div>
                 )}
               </div>
             </div>
+
           </div>
         </div>
       )}

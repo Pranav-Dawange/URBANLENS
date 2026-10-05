@@ -69,10 +69,14 @@ export default function AskUrbanLensAI() {
         }
       }]);
     } catch (err: unknown) {
-      const isTimeout = err instanceof Error && (err.message.includes('timeout') || err.message.includes('Network Error'));
-      const errText = isTimeout
-        ? '⚠️ The AI backend (Ollama) is not responding. Make sure Ollama is running locally with `ollama run llama3.2:3b`.'
-        : `⚠️ Could not reach the AI backend: ${err instanceof Error ? err.message : 'Unknown error'}.`;
+      const msg = err instanceof Error ? err.message : '';
+      const isNetworkDown = msg.includes('Network Error');
+      const isTimeout = msg.includes('timeout');
+      const errText = isNetworkDown
+        ? '⚠️ Cannot reach the backend server. Make sure the FastAPI server is running on port 8000.'
+        : isTimeout
+          ? '⚠️ The AI agent timed out. Ollama may be cold-starting — please try again in a few seconds.'
+          : `⚠️ Could not reach the AI backend: ${msg || 'Unknown error'}.`;
       setMessages(prev => [...prev, { role: 'ai', text: errText }]);
     } finally {
       setLoading(false);

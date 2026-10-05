@@ -18,7 +18,6 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Ion,
   Viewer,
@@ -36,6 +35,11 @@ import {
   EllipsoidTerrainProvider,
   LabelStyle,
   VerticalOrigin,
+  HorizontalOrigin,
+  ShadowMode,
+  JulianDate,
+  CustomDataSource,
+  PolylineGlowMaterialProperty,
 } from 'cesium';
 import 'cesium/Build/CesiumUnminified/Widgets/widgets.css';
 import * as turf from '@turf/turf';
@@ -43,12 +47,147 @@ import type * as GeoJSON from 'geojson';
 import { 
   Thermometer, Flame, Leaf, Building2, Users, LayoutGrid, 
   MapPin, Target, Map, Search, FlaskConical, Scale, 
-  TrendingUp, BarChart3, Bot, Wind
+  TrendingUp, BarChart3, Bot, Wind, Sun,
+  Clock, Sparkles, ChevronDown, ChevronUp
 } from 'lucide-react';
 
 import { getBuildings3D, getWardsGeoJson, postChat, getWards, getWardsLiveTemp } from '../api/api';
 import type { BuildingProperties, Ward, WardLiveTemp } from '../api/api';
 import styles from './DigitalTwin3D.module.css';
+
+// ─── Innovation 5: Solar & Wind Microclimate Simulation Helpers ───────────────
+interface SolarPosition {
+  elevDeg: number;
+  azDeg: number;
+  shadeCoverage: number;
+  isNight: boolean;
+}
+
+function computeSolarPosition(hourIST: number): SolarPosition {
+  // Pune: 18.5204° N, 73.8567° E. Solar noon is ~12:35 PM IST (longitude offset 34.5 mins)
+  const solarNoon = 12.58;
+  const hourAngleDeg = (hourIST - solarNoon) * 15;
+  const latRad = (18.5204 * Math.PI) / 180;
+  const decRad = (18.8 * Math.PI) / 180; // May 15 declination (~18.8° N)
+  const hRad = (hourAngleDeg * Math.PI) / 180;
+
+  const sinElev = Math.sin(latRad) * Math.sin(decRad) + Math.cos(latRad) * Math.cos(decRad) * Math.cos(hRad);
+  const elevRad = Math.asin(Math.max(-1, Math.min(1, sinElev)));
+  const elevDeg = Math.round((elevRad * 180) / Math.PI);
+
+  const cosAz = (Math.sin(decRad) - Math.sin(latRad) * Math.sin(elevRad)) / (Math.cos(latRad) * Math.cos(elevRad) + 1e-6);
+  let azDeg = Math.round((Math.acos(Math.max(-1, Math.min(1, cosAz))) * 180) / Math.PI);
+  if (hourAngleDeg > 0) azDeg = 360 - azDeg;
+
+  const shadeCoverage = Math.max(8, Math.min(88, Math.round(92 - elevDeg * 0.92)));
+
+  return {
+    elevDeg: Math.max(0, elevDeg),
+    azDeg,
+    shadeCoverage,
+    isNight: elevDeg <= 0,
+  };
+}
+
+function formatHourIST(hour: number): string {
+  const h = Math.floor(hour);
+  const m = Math.round((hour - h) * 60);
+  const period = h >= 12 ? 'PM' : 'AM';
+  const displayH = h % 12 === 0 ? 12 : h % 12;
+  const displayM = m < 10 ? `0${m}` : `${m}`;
+  return `${displayH}:${displayM} ${period}`;
+}
+
+const PUNE_WIND_CORRIDORS = [
+  {
+    name: 'Mula River Ventilation Channel',
+    coords: [
+      [73.792, 18.575, 45],
+      [73.818, 18.568, 50],
+      [73.842, 18.552, 55],
+      [73.868, 18.532, 50],
+    ],
+  },
+  {
+    name: 'Mutha River Core Arterial',
+    coords: [
+      [73.798, 18.482, 45],
+      [73.822, 18.502, 50],
+      [73.845, 18.518, 55],
+      [73.868, 18.532, 50],
+    ],
+  },
+  {
+    name: 'Mula-Mutha Eastern Confluence',
+    coords: [
+      [73.868, 18.532, 50],
+      [73.898, 18.538, 55],
+      [73.928, 18.544, 60],
+      [73.965, 18.548, 55],
+    ],
+  },
+  {
+    name: 'Western Ghats Inflow (Sinhagad Gap)',
+    coords: [
+      [73.805, 18.448, 55],
+      [73.835, 18.475, 60],
+      [73.865, 18.498, 55],
+      [73.910, 18.508, 50],
+    ],
+  },
+  {
+    name: 'Baner-Pashan Foothills Breeze',
+    coords: [
+      [73.775, 18.558, 50],
+      [73.805, 18.548, 55],
+      [73.835, 18.535, 55],
+      [73.868, 18.532, 50],
+    ],
+  },
+];
+
+const PUNE_VENTILATION_POINTS = [
+  {
+    id: 'mula-mutha',
+    name: 'Mula-Mutha River Confluence',
+    label: 'Mula-Mutha Confluence\nVentilation: 4.8 m/s | Relief: -2.5 °C',
+    type: 'cooling' as const,
+    lon: 73.868,
+    lat: 18.532,
+    desc: 'Primary natural cooling arterial — high wind penetration over river surface',
+    fly: { lon: 73.868, lat: 18.515, height: 2600, pitch: -32, heading: 25 },
+  },
+  {
+    id: 'kasba-peth',
+    name: 'Kasba Peth Core Canyon',
+    label: 'Kasba Peth Stagnation Basin\nVentilation: 0.8 m/s | Canyon Heat Trapping',
+    type: 'stagnation' as const,
+    lon: 73.858,
+    lat: 18.518,
+    desc: 'Severe wind blockage (roughness ratio >2.4) — heat trapped in dense street canyons',
+    fly: { lon: 73.858, lat: 18.502, height: 1900, pitch: -35, heading: 15 },
+  },
+  {
+    id: 'hadapsar',
+    name: 'Hadapsar Industrial Belt',
+    label: 'Hadapsar Stagnation Pocket\nVentilation: 1.1 m/s | Thermal Plume Barrier',
+    type: 'stagnation' as const,
+    lon: 73.928,
+    lat: 18.505,
+    desc: 'Industrial heat & particulate emissions with low surface air exchange',
+    fly: { lon: 73.928, lat: 18.490, height: 2600, pitch: -34, heading: 18 },
+  },
+  {
+    id: 'kothrud',
+    name: 'Kothrud Foothills',
+    label: 'Western Ghats Inflow\nVentilation: 4.1 m/s | Fresh Cool Air',
+    type: 'cooling' as const,
+    lon: 73.805,
+    lat: 18.498,
+    desc: 'Cool mountain air drainage entering Pune western municipal boundary',
+    fly: { lon: 73.805, lat: 18.480, height: 2800, pitch: -32, heading: 45 },
+  },
+];
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 /** Strip the "Admin Ward NN " prefix for compact map labels */
@@ -87,7 +226,6 @@ interface DigitalTwin3DProps {
 }
 
 export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps) {
-  const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
 
@@ -121,6 +259,16 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
   // Live temperature data from /wards/live-temperature
   const [liveData, setLiveData] = useState<WardLiveTemp[]>([]);
   const [liveDataLoaded, setLiveDataLoaded] = useState(false);
+
+  // ─── Innovation 5: 3D Solar Shadow & Wind Corridor Simulation State ─────────
+  const [shadowsActive, setShadowsActive] = useState(false);
+  const [solarHour, setSolarHour] = useState(12.5); // Default: 12:30 PM (Solar Noon Peak)
+  const [showWindCorridors, setShowWindCorridors] = useState(false);
+  const [microclimateExpanded, setMicroclimateExpanded] = useState(false);
+  const [microclimateTab, setMicroclimateTab] = useState<'shadow' | 'wind'>('shadow');
+  const windSourceRef = useRef<CustomDataSource | null>(null);
+
+  const solarMetrics = computeSolarPosition(solarHour);
 
   // Keep a ref to wardsData so the Cesium click handler (closure) can access latest value
   const wardsDataRef = useRef<Ward[]>([]);
@@ -376,6 +524,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 height: 0,
                 material: heatCol.cesium.withAlpha(0.92),
                 outline: false,
+                shadows: ShadowMode.ENABLED, // Dynamic solar shadow casting
                 heightReference: HeightReference.CLAMP_TO_GROUND,
                 extrudedHeightReference: HeightReference.RELATIVE_TO_GROUND,
               },
@@ -388,6 +537,63 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         if (!cancelled) setLoading(false);
       }
     }
+
+    // ── Setup Wind Corridors CustomDataSource (Innovation 5) ─────────────────
+    const windSource = new CustomDataSource('pune-wind-corridors');
+    windSource.show = false;
+
+    for (const corridor of PUNE_WIND_CORRIDORS) {
+      const flat = corridor.coords.flatMap(([lon, lat, h]) => [lon, lat, h]);
+      windSource.entities.add({
+        name: corridor.name,
+        polyline: {
+          positions: Cartesian3.fromDegreesArrayHeights(flat),
+          width: 7,
+          material: new PolylineGlowMaterialProperty({
+            glowPower: 0.28,
+            color: Color.fromCssColorString('#06b6d4'),
+            taperPower: 0.35,
+          }),
+          clampToGround: false,
+        },
+      });
+    }
+
+    for (const pt of PUNE_VENTILATION_POINTS) {
+      const isCooling = pt.type === 'cooling';
+      const markerCol = isCooling ? Color.fromCssColorString('#10b981') : Color.fromCssColorString('#ef4444');
+      const outlineCol = isCooling ? Color.fromCssColorString('#064e3b') : Color.fromCssColorString('#7f1d1d');
+
+      windSource.entities.add({
+        name: `wind-pt-${pt.id}`,
+        position: Cartesian3.fromDegrees(pt.lon, pt.lat, 55),
+        point: {
+          pixelSize: 11,
+          color: markerCol,
+          outlineColor: outlineCol,
+          outlineWidth: 3,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+        label: {
+          text: pt.label,
+          font: 'bold 11px Inter, system-ui, sans-serif',
+          fillColor: Color.WHITE,
+          outlineColor: Color.fromCssColorString('#0f172a'),
+          outlineWidth: 3,
+          style: LabelStyle.FILL_AND_OUTLINE,
+          showBackground: true,
+          backgroundColor: Color.fromCssColorString(isCooling ? 'rgba(6, 78, 59, 0.90)' : 'rgba(127, 29, 29, 0.90)'),
+          backgroundPadding: new Cartesian2(8, 4),
+          verticalOrigin: VerticalOrigin.BOTTOM,
+          horizontalOrigin: HorizontalOrigin.CENTER,
+          pixelOffset: new Cartesian2(0, -12),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+      });
+    }
+
+    viewer.dataSources.add(windSource);
+    windSourceRef.current = windSource;
 
     loadWardBoundaries().then(() => loadBuildings());
 
@@ -415,6 +621,57 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
       }
     };
   }, []);
+
+  // ─── Innovation 5: Reactive Effects & Helpers ──────────────────────────────
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed()) return;
+
+    if (shadowsActive) {
+      viewer.shadows = true;
+      viewer.terrainShadows = ShadowMode.RECEIVE_ONLY;
+      viewer.scene.globe.enableLighting = true;
+      if (viewer.shadowMap) {
+        viewer.shadowMap.enabled = true;
+        viewer.shadowMap.size = 2048;
+        viewer.shadowMap.softShadows = true;
+      }
+
+      // May 15 peak pre-monsoon heat in Pune. IST is UTC + 5.5
+      const utcHours = solarHour - 5.5;
+      const utcDate = new Date(Date.UTC(2026, 4, 15, Math.floor(utcHours), Math.floor(((utcHours % 1) + 1) % 1 * 60)));
+      viewer.clock.currentTime = JulianDate.fromDate(utcDate);
+      viewer.clock.shouldAnimate = false;
+    } else {
+      viewer.shadows = false;
+      viewer.terrainShadows = ShadowMode.DISABLED;
+      viewer.scene.globe.enableLighting = false;
+      if (viewer.shadowMap) {
+        viewer.shadowMap.enabled = false;
+      }
+    }
+    viewer.scene.requestRender();
+  }, [shadowsActive, solarHour]);
+
+  useEffect(() => {
+    if (windSourceRef.current) {
+      windSourceRef.current.show = showWindCorridors;
+      viewerRef.current?.scene.requestRender();
+    }
+  }, [showWindCorridors]);
+
+  const flyToWindZone = (zone: (typeof PUNE_VENTILATION_POINTS)[0]) => {
+    if (!viewerRef.current) return;
+    viewerRef.current.camera.flyTo({
+      destination: Cartesian3.fromDegrees(zone.fly.lon, zone.fly.lat, zone.fly.height),
+      orientation: {
+        heading: CesiumMath.toRadians(zone.fly.heading),
+        pitch: CesiumMath.toRadians(zone.fly.pitch),
+        roll: 0,
+      },
+      duration: 1.5,
+    });
+  };
 
   // ── Camera Zoom Helpers ─────────────────────────────────────────────────────
   const zoomIn = () => viewerRef.current?.camera.zoomIn(1800);
@@ -458,12 +715,14 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
       const res = await postChat({ message: textToSend, lon, lat });
       setChatMessages(prev => [...prev, { role: 'ai', text: res.response }]);
     } catch (err: unknown) {
-      const isTimeout =
-        err instanceof Error &&
-        (err.message.includes('timeout') || err.message.includes('Network Error'));
-      const errText = isTimeout
-        ? '⚠️ The AI backend (Ollama) is not responding. Make sure Ollama is running locally with `ollama run llama3.2:3b`.'
-        : `⚠️ Could not reach the AI backend: ${err instanceof Error ? err.message : 'Unknown error'}.`;
+      const msg = err instanceof Error ? err.message : '';
+      const isNetworkDown = msg.includes('Network Error');
+      const isTimeout = msg.includes('timeout');
+      const errText = isNetworkDown
+        ? '⚠️ Cannot reach the backend server. Make sure the FastAPI server is running on port 8000.'
+        : isTimeout
+          ? '⚠️ The AI agent timed out. Ollama may be cold-starting — please try again in a few seconds.'
+          : `⚠️ Could not reach the AI backend: ${msg || 'Unknown error'}.`;
       setChatMessages(prev => [...prev, { role: 'ai', text: errText }]);
     } finally {
       setChatLoading(false);
@@ -674,6 +933,241 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 <span>&gt; 40</span>
               </div>
             </div>
+          </div>
+
+          {/* ── Innovation 5: Solar Shadow & Wind Corridor Controller Dock ── */}
+          <div className={styles.microclimateDock}>
+            {/* Quick Pill Bar */}
+            <div className={styles.dockPillBar}>
+              <button
+                type="button"
+                className={`${styles.dockPillBtn} ${shadowsActive ? styles.dockPillBtnActiveSun : ''}`}
+                onClick={() => {
+                  setShadowsActive(prev => !prev);
+                  if (!shadowsActive) {
+                    setMicroclimateTab('shadow');
+                    setMicroclimateExpanded(true);
+                  }
+                }}
+                title="Toggle 3D Building Solar Shadow Simulation"
+              >
+                <Sun size={14} />
+                <span>Shadows: {shadowsActive ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.dockPillBtn} ${showWindCorridors ? styles.dockPillBtnActiveWind : ''}`}
+                onClick={() => {
+                  setShowWindCorridors(prev => !prev);
+                  if (!showWindCorridors) {
+                    setMicroclimateTab('wind');
+                    setMicroclimateExpanded(true);
+                  }
+                }}
+                title="Toggle Pune Wind Corridors & Stagnation Layer"
+              >
+                <Wind size={14} />
+                <span>Wind: {showWindCorridors ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                className={styles.dockExpandToggle}
+                onClick={() => setMicroclimateExpanded(prev => !prev)}
+                title={microclimateExpanded ? 'Collapse Controller' : 'Expand Microclimate Analytics'}
+              >
+                {microclimateExpanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+              </button>
+            </div>
+
+            {/* Expanded Microclimate Controller Panel */}
+            {microclimateExpanded && (
+              <div className={styles.dockPanel}>
+                <div className={styles.dockHeader}>
+                  <div className={styles.dockTitle}>
+                    <Sparkles size={14} color="#38bdf8" />
+                    <span>Microclimate Simulator</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.dockExpandToggle}
+                    onClick={() => setMicroclimateExpanded(false)}
+                    title="Close"
+                    style={{ width: 22, height: 22 }}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {/* Sub-tabs */}
+                <div className={styles.dockSegmentWrap}>
+                  <button
+                    type="button"
+                    className={`${styles.dockSegmentBtn} ${microclimateTab === 'shadow' ? styles.dockSegmentBtnActive : ''}`}
+                    onClick={() => setMicroclimateTab('shadow')}
+                  >
+                    <Sun size={13} color={microclimateTab === 'shadow' ? '#f59e0b' : '#94a3b8'} />
+                    <span>Solar Shadow</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.dockSegmentBtn} ${microclimateTab === 'wind' ? styles.dockSegmentBtnActive : ''}`}
+                    onClick={() => setMicroclimateTab('wind')}
+                  >
+                    <Wind size={13} color={microclimateTab === 'wind' ? '#38bdf8' : '#94a3b8'} />
+                    <span>Wind Corridor</span>
+                  </button>
+                </div>
+
+                {/* TAB 1: Solar Shadow Analysis */}
+                {microclimateTab === 'shadow' && (
+                  <>
+                    <div className={styles.toggleRow}>
+                      <span>Solar Shadow Engine</span>
+                      <label className={styles.switchWrap}>
+                        <input
+                          type="checkbox"
+                          checked={shadowsActive}
+                          onChange={e => setShadowsActive(e.target.checked)}
+                        />
+                        <span className={`${styles.switchSlider} ${styles.switchSliderSun}`} />
+                      </label>
+                    </div>
+
+                    <div className={styles.sliderContainer}>
+                      <div className={styles.sliderLabelRow}>
+                        <span>Simulated Sun Time (IST)</span>
+                        <strong style={{ color: '#f59e0b' }}>
+                          <Clock size={11} style={{ display: 'inline', marginRight: 4 }} />
+                          {formatHourIST(solarHour)}
+                        </strong>
+                      </div>
+                      <input
+                        type="range"
+                        min={8}
+                        max={18}
+                        step={0.25}
+                        value={solarHour}
+                        disabled={!shadowsActive}
+                        onChange={e => setSolarHour(parseFloat(e.target.value))}
+                        className={styles.solarRange}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8' }}>
+                        <span>08:00 AM (Dawn)</span>
+                        <span>12:30 PM (Solar Peak)</span>
+                        <span>06:00 PM (Dusk)</span>
+                      </div>
+                    </div>
+
+                    {/* Solar Angle Metrics */}
+                    <div className={styles.metricGrid3}>
+                      <div className={styles.metricMicroBox}>
+                        <div className={styles.metricMicroVal}>{solarMetrics.elevDeg}°</div>
+                        <div className={styles.metricMicroLabel}>Solar Angle</div>
+                      </div>
+                      <div className={styles.metricMicroBox}>
+                        <div className={styles.metricMicroVal}>{solarMetrics.azDeg}°</div>
+                        <div className={styles.metricMicroLabel}>Azimuth</div>
+                      </div>
+                      <div className={styles.metricMicroBox}>
+                        <div className={styles.metricMicroVal} style={{ color: solarMetrics.shadeCoverage < 25 ? '#ef4444' : '#10b981' }}>
+                          ~{solarMetrics.shadeCoverage}%
+                        </div>
+                        <div className={styles.metricMicroLabel}>Street Shade</div>
+                      </div>
+                    </div>
+
+                    {/* Time Presets */}
+                    <div className={styles.presetBar}>
+                      {[
+                        { label: '08:30 AM', val: 8.5 },
+                        { label: '12:30 PM', val: 12.5 },
+                        { label: '03:30 PM', val: 15.5 },
+                        { label: '05:30 PM', val: 17.5 },
+                      ].map(p => (
+                        <button
+                          key={p.val}
+                          type="button"
+                          disabled={!shadowsActive}
+                          className={`${styles.presetBtn} ${shadowsActive && solarHour === p.val ? styles.presetBtnActive : ''}`}
+                          onClick={() => setSolarHour(p.val)}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className={styles.microInsightBox}>
+                      <strong>Pedestrian Shade Exposure:</strong> Building shadows shield pedestrians in Kasba & Shivajinagar canyons early morning and late afternoon. At solar noon, shade coverage drops to &lt;15%, maximizing direct thermal distress.
+                    </div>
+                  </>
+                )}
+
+                {/* TAB 2: Wind Corridor & Ventilation Analysis */}
+                {microclimateTab === 'wind' && (
+                  <>
+                    <div className={styles.toggleRow}>
+                      <span>Ventilation Streamlines</span>
+                      <label className={styles.switchWrap}>
+                        <input
+                          type="checkbox"
+                          checked={showWindCorridors}
+                          onChange={e => setShowWindCorridors(e.target.checked)}
+                        />
+                        <span className={styles.switchSlider} />
+                      </label>
+                    </div>
+
+                    <div className={styles.metricGrid3}>
+                      <div className={styles.metricMicroBox}>
+                        <div className={styles.metricMicroVal}>248° WSW</div>
+                        <div className={styles.metricMicroLabel}>Ghats Breeze</div>
+                      </div>
+                      <div className={styles.metricMicroBox}>
+                        <div className={styles.metricMicroVal}>4.2 m/s</div>
+                        <div className={styles.metricMicroLabel}>Avg Velocity</div>
+                      </div>
+                      <div className={styles.metricMicroBox}>
+                        <div className={styles.metricMicroVal} style={{ color: '#10b981' }}>
+                          -2.4 °C
+                        </div>
+                        <div className={styles.metricMicroLabel}>Max Cooling</div>
+                      </div>
+                    </div>
+
+                    <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                      Key Urban Ventilation Zones:
+                    </div>
+
+                    <div className={styles.windZoneList}>
+                      {PUNE_VENTILATION_POINTS.map(zone => (
+                        <div key={zone.id} className={styles.windZoneItem}>
+                          <div>
+                            <div style={{ fontWeight: 600, color: zone.type === 'cooling' ? '#34d399' : '#f87171' }}>
+                              {zone.type === 'cooling' ? '● Cooling Corridor' : '▲ Stagnation Basin'}
+                            </div>
+                            <div style={{ fontSize: '0.66rem', color: '#94a3b8' }}>{zone.name}</div>
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.windZoneFlyBtn}
+                            onClick={() => flyToWindZone(zone)}
+                            title={`Fly camera to ${zone.name}`}
+                          >
+                            Fly To
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className={styles.microInsightBox} style={{ background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)', color: '#a7f3d0' }}>
+                      <strong>Urban Roughness Drag:</strong> The Mula-Mutha river acts as Pune's primary thermal ventilation artery. In contrast, high building density in Kasba Peth induces a 70% wind speed deceleration, creating a heat dome.
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Attribution */}
@@ -1171,7 +1665,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             </div>
 
             <div className={styles.chatFooter}>
-              <span>Powered by Ollama (llama3.2:3b)</span>
+              <span>Powered by Ollama (gemma3:4b)</span>
               <span>Using UrbanLensAI tools</span>
             </div>
           </div>

@@ -41,6 +41,31 @@ function cleanWardName(name: string): string {
   return name.replace(/^Admin Ward \d+\s*/i, '').replace(/^- /, '');
 }
 
+// Maps raw ML feature names → plain English labels + description for admins
+const FEATURE_LABELS: Record<string, { label: string; description: string }> = {
+  NDBI_nbhd16_mean:   { label: 'Concrete & Buildings (local area)',   description: 'How much concrete and built-up surface is in the surrounding area — more concrete = more heat retained' },
+  NDBI_wnbhd_mean:    { label: 'Concrete & Buildings (wider area)',   description: 'Built-up intensity across a wider neighbourhood radius' },
+  NDBI_nbhd16_std:    { label: 'Building Density Variation',          description: 'How unevenly buildings and open spaces are distributed across the area' },
+  NDVI_nbhd16_mean:   { label: 'Green Cover (local area)',            description: 'Average vegetation/tree cover nearby — more green = cooler temperatures' },
+  NDVI_wnbhd_mean:    { label: 'Green Cover (wider area)',            description: 'Vegetation density across a wider neighbourhood' },
+  NDWI_nbhd16_mean:   { label: 'Water Bodies Nearby',                 description: 'Presence of water (rivers, lakes, ponds) which cool surrounding air' },
+  LC_30:              { label: 'Land Use Type',                       description: 'Dominant land cover category (urban, vegetation, water, bare soil)' },
+  dist_from_center:   { label: 'Distance from City Centre',           description: 'How far the area is from Pune\'s city centre — closer areas tend to be denser and hotter' },
+  Elevation:          { label: 'Terrain Elevation',                   description: 'Height above sea level — higher elevation is generally cooler' },
+  Built_minus_Green:  { label: 'Concrete vs. Green Balance',          description: 'Net difference between built-up areas and green cover — higher means more concrete than trees' },
+  population:         { label: 'Population Density',                  description: 'How many people live per unit area — denser areas generate more heat' },
+  slope:              { label: 'Terrain Slope',                       description: 'Steepness of the terrain which affects airflow and heat trapping' },
+  NDVI:               { label: 'Green Cover / Tree Canopy',          description: 'Normalized Difference Vegetation Index — vegetation cooling delta' },
+  NDBI:               { label: 'Built-up / Concrete Surface',         description: 'Normalized Difference Built-up Index — built surface delta' },
+};
+
+function getFriendlyFeature(raw: string): { label: string; description: string } {
+  if (FEATURE_LABELS[raw]) return FEATURE_LABELS[raw];
+  const cleaned = raw.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  return { label: cleaned, description: raw };
+}
+
+
 export default function WhatIfSimulation() {
   const [selectedWardId, setSelectedWardId] = useState<string>('');
   
@@ -299,12 +324,21 @@ export default function WhatIfSimulation() {
                   <div style={{ marginTop: '2rem' }}>
                     <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.75rem' }}>Changes Applied (deltas):</h4>
                     <ul style={{ listStyleType: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                      {Object.entries(simResult.changes).map(([key, val]) => (
-                        <li key={key} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem', background: '#f1f5f9', borderRadius: '6px', fontSize: '0.85rem' }}>
-                          <span>{key}</span>
-                          <strong style={{ color: (val as number) > 0 ? '#16a34a' : '#ef4444' }}>{(val as number) > 0 ? '+' : ''}{(val as number).toFixed(2)}</strong>
-                        </li>
-                      ))}
+                      {Object.entries(simResult.changes).map(([key, val]) => {
+                        const { label, description } = getFriendlyFeature(key);
+                        const deltaVal = val as number;
+                        return (
+                          <li key={key} title={description} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', background: '#f1f5f9', borderRadius: '6px', fontSize: '0.85rem' }}>
+                            <span style={{ color: '#334155' }}>
+                              {label}
+                              <span style={{ marginLeft: '6px', fontSize: '0.72rem', color: '#94a3b8', cursor: 'help' }} title={description}>ⓘ</span>
+                            </span>
+                            <strong style={{ color: deltaVal > 0 ? '#16a34a' : (deltaVal < 0 ? '#ef4444' : '#64748b') }}>
+                              {deltaVal > 0 ? '+' : ''}{deltaVal.toFixed(2)}
+                            </strong>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}
@@ -312,16 +346,26 @@ export default function WhatIfSimulation() {
                 {/* SHAP top contributors (backend returns these when explainer is available) */}
                 {simResult.top_contributors_after_change && simResult.top_contributors_after_change.length > 0 && (
                   <div style={{ marginTop: '2rem' }}>
-                    <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.75rem' }}>Top Feature Contributions (after change):</h4>
+                    <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.45rem' }}>Top Factors Driving Simulated Temperature:</h4>
+                    <p style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '0.65rem' }}>
+                      Red = warming effect &nbsp;|&nbsp; Green = cooling relief
+                    </p>
                     <ul style={{ listStyleType: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                      {simResult.top_contributors_after_change.map(({ feature, contribution }) => (
-                        <li key={feature} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0.5rem', background: '#f8fafc', borderRadius: '6px', fontSize: '0.82rem' }}>
-                          <span style={{ color: '#475569' }}>{feature}</span>
-                          <strong style={{ color: contribution > 0 ? '#dc2626' : '#059669' }}>
-                            {contribution > 0 ? '+' : ''}{contribution.toFixed(3)}
-                          </strong>
-                        </li>
-                      ))}
+                      {simResult.top_contributors_after_change.map(({ feature, contribution }) => {
+                        const { label, description } = getFriendlyFeature(feature);
+                        const isWarming = contribution > 0;
+                        return (
+                          <li key={feature} title={description} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '0.82rem' }}>
+                            <span style={{ color: '#334155' }}>
+                              {label}
+                              <span style={{ marginLeft: '6px', fontSize: '0.72rem', color: '#94a3b8', cursor: 'help' }} title={description}>ⓘ</span>
+                            </span>
+                            <strong style={{ color: isWarming ? '#dc2626' : '#059669', whiteSpace: 'nowrap' }}>
+                              {isWarming ? '▲ +' : '▼ '}{contribution.toFixed(3)} °C
+                            </strong>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}

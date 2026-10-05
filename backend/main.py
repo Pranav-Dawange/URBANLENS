@@ -60,7 +60,8 @@ class ChatRequest(BaseModel):
 # The /chat agentic endpoint uses /api/chat (supports the "tools" parameter).
 OLLAMA_GENERATE_URL = "http://127.0.0.1:11434/api/generate"
 OLLAMA_CHAT_URL     = "http://127.0.0.1:11434/api/chat"
-OLLAMA_MODEL        = "llama3.2:3b"
+OLLAMA_MODEL          = "llama3.2:latest"   # tool-calling agent (supports tools API)
+OLLAMA_GREETING_MODEL = "gemma3:4b"          # greetings/general chat (better quality, no tools needed)
 OLLAMA_TIMEOUT      = 90  # seconds — generous; each agent iteration can take ~15-20s
 
 # -----------------------------------------------------------------------
@@ -183,7 +184,7 @@ URBANLENS_TOOLS = [
 # minimum-tool usage (don't call explanation if only temperature was asked).
 # -----------------------------------------------------------------------
 AGENT_SYSTEM_PROMPT_TEMPLATE = """\
-You are UrbanLensAI, an AI assistant for urban heat island analysis in Pune, India.
+You are UrbanLensAI, a friendly AI assistant specialising in urban heat island analysis in Pune, India.
 You have access to tools that return VERIFIED real model data from a Random Forest model \
 trained on Pune satellite imagery.
 
@@ -205,10 +206,19 @@ or general knowledge. NEVER invent numbers, temperatures, or SHAP values.
 3. GROUNDING: After tool calls, answer using ONLY numbers and facts from tool results. \
 If a tool result contains the temperature, quote it exactly. Do not add extra facts.
 
-4. OFF-TOPIC: If the question is NOT about urban heat, land surface temperature, Pune \
-geography, vegetation, buildings, or this location — politely decline and call NO tools.
+4. GREETINGS & GENERAL CHAT: If the user sends a greeting (e.g. "hi", "hello", "hey", \
+"how are you", "good morning", "thanks", "thank you", "bye") or asks something completely \
+unrelated to urban heat, Pune geography, or this platform — respond warmly and naturally \
+WITHOUT calling any tools. Examples:
+   - "hi" → "Hi there! I'm UrbanLensAI. Ask me anything about Pune's urban heat — temperatures, hotspots, vegetation, or what-if scenarios!"
+   - "hello" → "Hello! How can I help you explore Pune's urban heat data today?"
+   - "thanks" → "You're welcome! Let me know if you have more questions about Pune's heat data."
+   - "what can you do?" → briefly describe your capabilities without calling tools.
 
-5. RESPONSE: Answer concisely (2-5 sentences). Quote key numbers from tool results.
+5. OFF-TOPIC: If the question is about something unrelated to this platform (e.g. recipes, \
+sports, politics) — politely say you only handle urban heat analysis and call NO tools.
+
+6. RESPONSE: Answer concisely (2-5 sentences). Quote key numbers from tool results when available.
 
 Current location context:
   location_id : {location_id}
@@ -224,10 +234,10 @@ async def startup_event():
     dbu._get_model()
     print("Model preloaded successfully.")
 
-    # Warm up Ollama: fire a minimal dummy prompt so llama3.2:3b is loaded
+    # Warm up Ollama: fire a minimal dummy prompt so llama3.2:latest is loaded
     # into RAM before any real user request arrives. Without this, the first
     # /chat call pays a ~18-25s cold-load penalty that blows the timeout.
-    print("Starting up: Warming up Ollama (loading llama3.2:3b into memory)...")
+    print("Starting up: Warming up Ollama (loading llama3.2:latest into memory)...")
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             await client.post(
@@ -1206,7 +1216,75 @@ async def chat(req: ChatRequest):
     print(f"[AGENT] Resolved location_id={location_id} from ({req.lon:.6f}, {req.lat:.6f})")
 
     # ------------------------------------------------------------------ #
-    # Step 2: Build initial conversation messages
+    # Step 2a: Greeting / off-topic short-circuit
+    # llama3.2 (3B) is too small to reliably skip tools for simple greetings
+    # via system-prompt instructions alone. We detect them in Python and call
+    # Ollama WITHOUT the tools schema so it just gives a natural reply.
+    # ------------------------------------------------------------------ #
+    _msg_lower = req.message.strip().lower()
+    _GREETING_TOKENS = {
+        "hi", "hello", "hey", "hiya", "howdy", "sup", "yo",
+        "good morning", "good afternoon", "good evening", "good night",
+        "how are you", "how r u", "how are u", "what's up", "whats up",
+        "thanks", "thank you", "thank u", "ty", "thx",
+        "bye", "goodbye", "see you", "cya",
+        "what can you do", "what do you do", "who are you", "what are you",
+        "help", "what is urbanlensai", "tell me about yourself",
+    }
+    _is_greeting = (
+        _msg_lower in _GREETING_TOKENS
+        or any(_msg_lower.startswith(g) for g in _GREETING_TOKENS)
+        or len(_msg_lower.split()) <= 2 and not any(
+            kw in _msg_lower for kw in [
+                "temp", "heat", "hot", "cold", "ndvi", "ndbi", "lst",
+                "ward", "pune", "predict", "explain", "simulate",
+                "tree", "vegetation", "building", "urban",
+            ]
+        )
+    )
+
+    if _is_greeting:
+        print(f"[AGENT] Greeting/general message detected — skipping tool loop.")
+        friendly_system = (
+            "You are UrbanLensAI, a friendly AI assistant for urban heat island "
+            "analysis in Pune, India. Respond warmly and naturally. You can help users "
+            "explore Pune's temperature data, hotspots, vegetation impact, and what-if "
+            "scenarios. Keep your reply to 1-3 sentences."
+        )
+        try:
+            async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
+                resp = await client.post(
+                    OLLAMA_CHAT_URL,
+                    json={
+                        "model":    OLLAMA_GREETING_MODEL,
+                        "messages": [
+                            {"role": "system", "content": friendly_system},
+                            {"role": "user",   "content": req.message},
+                        ],
+                        "stream": False,
+                        # NO "tools" key → model gives plain text, never calls tools
+                    },
+                )
+                resp.raise_for_status()
+                greeting_reply = resp.json().get("message", {}).get("content", "").strip()
+        except Exception as exc:
+            print(f"[AGENT] Greeting Ollama call failed: {exc}")
+            greeting_reply = (
+                "Hi there! I'm UrbanLensAI. Ask me anything about Pune's urban heat — "
+                "temperatures, hotspots, vegetation, or what-if scenarios!"
+            )
+        t_total = time.time() - t0
+        return {
+            "response":         greeting_reply,
+            "tool_call_trace":  [],
+            "agent_iterations": 0,
+            "tools_called":     [],
+            "location":         {"lon": req.lon, "lat": req.lat, "location_id": location_id},
+            "total_latency_s":  round(t_total, 3),
+        }
+
+    # ------------------------------------------------------------------ #
+    # Step 2b: Build initial conversation messages for the agent loop
     # ------------------------------------------------------------------ #
     system_prompt = AGENT_SYSTEM_PROMPT_TEMPLATE.format(
         location_id=location_id,
@@ -1217,6 +1295,7 @@ async def chat(req: ChatRequest):
         {"role": "system", "content": system_prompt},
         {"role": "user",   "content": req.message},
     ]
+
 
     # ------------------------------------------------------------------ #
     # Step 3: Tool executor — dispatches LLM tool_calls to real functions.
@@ -1385,7 +1464,7 @@ async def chat(req: ChatRequest):
     if fallback_triggered or not final_response_text:
         final_response_text = (
             "UrbanLensAI agent unavailable — Ollama service not responding. "
-            "Please ensure Ollama is running with llama3.2:3b loaded."
+            "Please ensure Ollama is running with gemma3:4b loaded."
         )
 
     t_total = time.time() - t0
