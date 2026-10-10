@@ -1,0 +1,963 @@
+{
+  "metadata": {
+    "title": "UrbanLensAI - Ward Level Civil Cooling Budget Allocation Dataset",
+    "city": "Pune, Maharashtra, India",
+    "authority": "Pune Municipal Corporation (PMC)",
+    "total_wards": 15,
+    "generated_at": "2026-10-10T22:30:50.015390",
+    "model_reference": "Random Forest Regressor (models/urbanlens_rf_deploy_model.pkl)",
+    "data_sources": [
+      "DataMeet Pune Wards GeoJSON (data/pune-admin-wards.geojson)",
+      "Landsat-8 & Sentinel-2 Surface Temperature (LST)",
+      "WorldPop Population Density 2026",
+      "PMC Climate Action Plan & Heat Action Plan unit costing standards"
+    ]
+  },
+  "interventions_catalog": {
+    "urban_forestry": {
+      "id": "urban_forestry",
+      "name": "Urban Afforestation & Miyawaki Pockets",
+      "description": "Dense native tree clusters, avenue plantation and park micro-forests.",
+      "unit": "hectares",
+      "unit_cost_cr": 0.15,
+      "unit_cost_lakhs": 15.0,
+      "gestation_years": 2.5,
+      "primary_feature": "NDVI",
+      "co_benefits": [
+        "Air Quality (+AQI)",
+        "Biodiversity",
+        "Stormwater Drainage"
+      ],
+      "delta_features_per_unit": {
+        "NDVI": 0.0075,
+        "Built_minus_Green": -0.0075,
+        "NDVI_nbhd16_mean": 0.006,
+        "NDVI_wnbhd_mean": 0.0035
+      }
+    },
+    "cool_roofs": {
+      "id": "cool_roofs",
+      "name": "Cool Roofs & Solar Reflective Coating",
+      "description": "High-albedo reflective coating (SRI > 80) on public and residential buildings.",
+      "unit": "10k_sqm",
+      "unit_cost_cr": 0.12,
+      "unit_cost_lakhs": 12.0,
+      "gestation_years": 0.1,
+      "primary_feature": "NDBI",
+      "co_benefits": [
+        "Indoor Thermal Relief",
+        "Reduced AC Energy Demand",
+        "Rapid Deployment"
+      ],
+      "delta_features_per_unit": {
+        "NDBI": -0.009,
+        "Built_minus_Green": -0.009,
+        "NDBI_nbhd16_mean": -0.0075,
+        "NDBI_wnbhd_mean": -0.004
+      }
+    },
+    "cool_pavements": {
+      "id": "cool_pavements",
+      "name": "Permeable & Cool Pavements",
+      "description": "Reflective permeable paving and shaded pedestrian corridors along main roads.",
+      "unit": "km_street",
+      "unit_cost_cr": 0.28,
+      "unit_cost_lakhs": 28.0,
+      "gestation_years": 0.5,
+      "primary_feature": "NDBI",
+      "co_benefits": [
+        "Groundwater Recharge",
+        "Pedestrian Thermal Comfort",
+        "Reduced Puddle Accumulation"
+      ],
+      "delta_features_per_unit": {
+        "NDBI": -0.0045,
+        "Built_minus_Green": -0.0045,
+        "NDBI_nbhd16_mean": -0.0035,
+        "NDBI_wnbhd_mean": -0.002
+      }
+    },
+    "water_mist_systems": {
+      "id": "water_mist_systems",
+      "name": "Urban Retention Ponds & Misting Hubs",
+      "description": "Micro-mist cooling pavilions, fountain nodes, and restored nullah wetlands.",
+      "unit": "nodes",
+      "unit_cost_cr": 0.085,
+      "unit_cost_lakhs": 8.5,
+      "gestation_years": 0.3,
+      "primary_feature": "NDWI",
+      "co_benefits": [
+        "Evaporative Cooling",
+        "Outdoor Gathering Relief",
+        "Urban Aesthetic"
+      ],
+      "delta_features_per_unit": {
+        "NDWI": 0.004,
+        "NDWI_nbhd16_mean": 0.0035,
+        "NDWI_wnbhd_mean": 0.002
+      }
+    },
+    "green_transit_shelters": {
+      "id": "green_transit_shelters",
+      "name": "Green Transit Hubs & Living Shelters",
+      "description": "Solar-shaded green-roof bus shelters and vertical living walls at transit stops.",
+      "unit": "shelters",
+      "unit_cost_cr": 0.045,
+      "unit_cost_lakhs": 4.5,
+      "gestation_years": 0.2,
+      "primary_feature": "NDVI",
+      "co_benefits": [
+        "Commuter Heat Distress Relief",
+        "Public Transit Adoption",
+        "Micro-Shading"
+      ],
+      "delta_features_per_unit": {
+        "NDVI": 0.002,
+        "Built_minus_Green": -0.002,
+        "NDVI_nbhd16_mean": 0.0015
+      }
+    }
+  },
+  "wards": [
+    {
+      "ward_id": "admin-ward-08-kasbavishrambaugwada",
+      "ward_name": "Admin Ward 08 KasbaVishrambaugwada",
+      "priority_score": 0.8028,
+      "priority_rank": 1,
+      "mean_predicted_lst": 37.15,
+      "max_predicted_lst": 40.31,
+      "mean_ndvi": 0.2224,
+      "mean_ndbi": 0.0289,
+      "area_km2": 3.6,
+      "area_hectares": 360.0,
+      "estimated_population": 117495,
+      "population_density_per_km2": 32637,
+      "vulnerable_population": 32898,
+      "centroid_lon": 73.8533,
+      "centroid_lat": 18.5115,
+      "total_max_budget_capacity_cr": 10.92,
+      "total_potential_cooling_c": 4.69,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.1,
+          "max_capacity": 10.8,
+          "max_cost_cr": 1.62,
+          "max_cooling_c": 0.162
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.076,
+          "cooling_per_crore_c": 0.633,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 3.8
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.056,
+          "cooling_per_crore_c": 0.2,
+          "max_capacity": 6.5,
+          "max_cost_cr": 1.82,
+          "max_cooling_c": 0.364
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 10,
+          "max_cost_cr": 0.85,
+          "max_cooling_c": 0.15
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 14,
+          "max_cost_cr": 0.63,
+          "max_cooling_c": 0.21
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-12-bhavani-peth",
+      "ward_name": "Admin Ward 12 Bhavani Peth",
+      "priority_score": 0.7796,
+      "priority_rank": 2,
+      "mean_predicted_lst": 37.29,
+      "max_predicted_lst": 40.2,
+      "mean_ndvi": 0.2287,
+      "mean_ndbi": 0.0292,
+      "area_km2": 2.31,
+      "area_hectares": 231.0,
+      "estimated_population": 67751,
+      "population_density_per_km2": 29329,
+      "vulnerable_population": 18970,
+      "centroid_lon": 73.8676,
+      "centroid_lat": 18.5104,
+      "total_max_budget_capacity_cr": 9.43,
+      "total_potential_cooling_c": 13.78,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.068,
+          "cooling_per_crore_c": 0.453,
+          "max_capacity": 6.9,
+          "max_cost_cr": 1.035,
+          "max_cooling_c": 0.469
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.242,
+          "cooling_per_crore_c": 2.017,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 12.1
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.17,
+          "cooling_per_crore_c": 0.607,
+          "max_capacity": 4.2,
+          "max_cost_cr": 1.176,
+          "max_cooling_c": 0.714
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.04,
+          "cooling_per_crore_c": 0.471,
+          "max_capacity": 8,
+          "max_cost_cr": 0.68,
+          "max_cooling_c": 0.32
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 12,
+          "max_cost_cr": 0.54,
+          "max_cooling_c": 0.18
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-11-bibwewadi",
+      "ward_name": "Admin Ward 11 Bibwewadi",
+      "priority_score": 0.6823,
+      "priority_rank": 3,
+      "mean_predicted_lst": 37.39,
+      "max_predicted_lst": 43.22,
+      "mean_ndvi": 0.2663,
+      "mean_ndbi": 0.0093,
+      "area_km2": 8.2,
+      "area_hectares": 820.0,
+      "estimated_population": 228189,
+      "population_density_per_km2": 27827,
+      "vulnerable_population": 63892,
+      "centroid_lon": 73.8701,
+      "centroid_lat": 18.4789,
+      "total_max_budget_capacity_cr": 17.31,
+      "total_potential_cooling_c": 15.68,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.1,
+          "max_capacity": 24.6,
+          "max_cost_cr": 3.69,
+          "max_cooling_c": 0.369
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.248,
+          "cooling_per_crore_c": 2.067,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 12.4
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.14,
+          "cooling_per_crore_c": 0.5,
+          "max_capacity": 14.8,
+          "max_cost_cr": 4.144,
+          "max_cooling_c": 2.072
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 24,
+          "max_cost_cr": 2.04,
+          "max_cooling_c": 0.36
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 32,
+          "max_cost_cr": 1.44,
+          "max_cooling_c": 0.48
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-13-hadapsar",
+      "ward_name": "Admin Ward 13 Hadapsar",
+      "priority_score": 0.6664,
+      "priority_rank": 4,
+      "mean_predicted_lst": 38.18,
+      "max_predicted_lst": 45.29,
+      "mean_ndvi": 0.2541,
+      "mean_ndbi": 0.0258,
+      "area_km2": 17.11,
+      "area_hectares": 1711.0,
+      "estimated_population": 130920,
+      "population_density_per_km2": 7651,
+      "vulnerable_population": 26184,
+      "centroid_lon": 73.9297,
+      "centroid_lat": 18.4838,
+      "total_max_budget_capacity_cr": 23.31,
+      "total_potential_cooling_c": 8.66,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.048,
+          "cooling_per_crore_c": 0.32,
+          "max_capacity": 51.3,
+          "max_cost_cr": 7.695,
+          "max_cooling_c": 2.462
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.078,
+          "cooling_per_crore_c": 0.65,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 3.9
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.05,
+          "cooling_per_crore_c": 0.179,
+          "max_capacity": 18.0,
+          "max_cost_cr": 5.04,
+          "max_cooling_c": 0.9
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.024,
+          "cooling_per_crore_c": 0.282,
+          "max_capacity": 30,
+          "max_cost_cr": 2.55,
+          "max_cooling_c": 0.72
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 45,
+          "max_cost_cr": 2.025,
+          "max_cooling_c": 0.675
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-06-yerawda-sangamwadi",
+      "ward_name": "Admin Ward 06 Yerawda - Sangamwadi",
+      "priority_score": 0.628,
+      "priority_rank": 5,
+      "mean_predicted_lst": 38.37,
+      "max_predicted_lst": 44.69,
+      "mean_ndvi": 0.2758,
+      "mean_ndbi": 0.0392,
+      "area_km2": 32.09,
+      "area_hectares": 3209.0,
+      "estimated_population": 201164,
+      "population_density_per_km2": 6268,
+      "vulnerable_population": 40232,
+      "centroid_lon": 73.9012,
+      "centroid_lat": 18.5863,
+      "total_max_budget_capacity_cr": 30.06,
+      "total_potential_cooling_c": 13.74,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.026,
+          "cooling_per_crore_c": 0.173,
+          "max_capacity": 96.3,
+          "max_cost_cr": 14.445,
+          "max_cooling_c": 2.504
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.172,
+          "cooling_per_crore_c": 1.433,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 8.6
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.084,
+          "cooling_per_crore_c": 0.3,
+          "max_capacity": 18.0,
+          "max_cost_cr": 5.04,
+          "max_cooling_c": 1.512
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 30,
+          "max_cost_cr": 2.55,
+          "max_cooling_c": 0.45
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 45,
+          "max_cost_cr": 2.025,
+          "max_cooling_c": 0.675
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-14-dhankawadi",
+      "ward_name": "Admin Ward 14 Dhankawadi",
+      "priority_score": 0.6236,
+      "priority_rank": 6,
+      "mean_predicted_lst": 37.5,
+      "max_predicted_lst": 42.14,
+      "mean_ndvi": 0.2372,
+      "mean_ndbi": 0.0097,
+      "area_km2": 12.83,
+      "area_hectares": 1283.0,
+      "estimated_population": 130702,
+      "population_density_per_km2": 10187,
+      "vulnerable_population": 26140,
+      "centroid_lon": 73.8574,
+      "centroid_lat": 18.4532,
+      "total_max_budget_capacity_cr": 17.23,
+      "total_potential_cooling_c": 3.82,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.1,
+          "max_capacity": 35.0,
+          "max_cost_cr": 5.25,
+          "max_cooling_c": 0.525
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.066,
+          "cooling_per_crore_c": 0.55,
+          "max_capacity": 35.0,
+          "max_cost_cr": 4.2,
+          "max_cooling_c": 2.31
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.018,
+          "cooling_per_crore_c": 0.064,
+          "max_capacity": 18.0,
+          "max_cost_cr": 5.04,
+          "max_cooling_c": 0.324
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 19,
+          "max_cost_cr": 1.615,
+          "max_cooling_c": 0.285
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 25,
+          "max_cost_cr": 1.125,
+          "max_cooling_c": 0.375
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-15-kondhwa-wanavdi",
+      "ward_name": "Admin Ward 15 Kondhwa Wanavdi",
+      "priority_score": 0.6171,
+      "priority_rank": 7,
+      "mean_predicted_lst": 37.57,
+      "max_predicted_lst": 43.81,
+      "mean_ndvi": 0.2679,
+      "mean_ndbi": 0.012,
+      "area_km2": 23.22,
+      "area_hectares": 2322.0,
+      "estimated_population": 405917,
+      "population_density_per_km2": 17481,
+      "vulnerable_population": 81183,
+      "centroid_lon": 73.8969,
+      "centroid_lat": 18.4792,
+      "total_max_budget_capacity_cr": 26.16,
+      "total_potential_cooling_c": 6.67,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.03,
+          "cooling_per_crore_c": 0.2,
+          "max_capacity": 80.0,
+          "max_cost_cr": 12.0,
+          "max_cooling_c": 2.4
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.066,
+          "cooling_per_crore_c": 0.55,
+          "max_capacity": 30.0,
+          "max_cost_cr": 3.6,
+          "max_cooling_c": 1.98
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.056,
+          "cooling_per_crore_c": 0.2,
+          "max_capacity": 27.9,
+          "max_cost_cr": 7.812,
+          "max_cooling_c": 1.562
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.018,
+          "cooling_per_crore_c": 0.212,
+          "max_capacity": 18,
+          "max_cost_cr": 1.53,
+          "max_cooling_c": 0.324
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 27,
+          "max_cost_cr": 1.215,
+          "max_cooling_c": 0.405
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-07-nagar-road",
+      "ward_name": "Admin Ward 07 Nagar Road",
+      "priority_score": 0.6098,
+      "priority_rank": 8,
+      "mean_predicted_lst": 37.26,
+      "max_predicted_lst": 43.96,
+      "mean_ndvi": 0.2575,
+      "mean_ndbi": 0.013,
+      "area_km2": 29.56,
+      "area_hectares": 2956.0,
+      "estimated_population": 568223,
+      "population_density_per_km2": 19222,
+      "vulnerable_population": 113644,
+      "centroid_lon": 73.9204,
+      "centroid_lat": 18.5573,
+      "total_max_budget_capacity_cr": 28.93,
+      "total_potential_cooling_c": 6.58,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.046,
+          "cooling_per_crore_c": 0.307,
+          "max_capacity": 80.0,
+          "max_cost_cr": 12.0,
+          "max_cooling_c": 3.68
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.05,
+          "cooling_per_crore_c": 0.417,
+          "max_capacity": 30.0,
+          "max_cost_cr": 3.6,
+          "max_cooling_c": 1.5
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.054,
+          "max_capacity": 35.0,
+          "max_cost_cr": 9.8,
+          "max_cooling_c": 0.525
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 23,
+          "max_cost_cr": 1.955,
+          "max_cooling_c": 0.345
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 35,
+          "max_cost_cr": 1.575,
+          "max_cooling_c": 0.525
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-03-kothrud-karveroad",
+      "ward_name": "Admin Ward 03 Kothrud Karveroad",
+      "priority_score": 0.4315,
+      "priority_rank": 9,
+      "mean_predicted_lst": 37.59,
+      "max_predicted_lst": 44.33,
+      "mean_ndvi": 0.2946,
+      "mean_ndbi": 0.0344,
+      "area_km2": 16.09,
+      "area_hectares": 1609.0,
+      "estimated_population": 63597,
+      "population_density_per_km2": 3952,
+      "vulnerable_population": 12719,
+      "centroid_lon": 73.7954,
+      "centroid_lat": 18.5098,
+      "total_max_budget_capacity_cr": 22.86,
+      "total_potential_cooling_c": 17.28,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.02,
+          "cooling_per_crore_c": 0.133,
+          "max_capacity": 48.3,
+          "max_cost_cr": 7.245,
+          "max_cooling_c": 0.966
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.216,
+          "cooling_per_crore_c": 1.8,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 10.8
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.142,
+          "cooling_per_crore_c": 0.507,
+          "max_capacity": 18.0,
+          "max_cost_cr": 5.04,
+          "max_cooling_c": 2.556
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.076,
+          "cooling_per_crore_c": 0.894,
+          "max_capacity": 30,
+          "max_cost_cr": 2.55,
+          "max_cooling_c": 2.28
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 45,
+          "max_cost_cr": 2.025,
+          "max_cooling_c": 0.675
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-04-warje-karvenagar",
+      "ward_name": "Admin Ward 04 Warje Karvenagar",
+      "priority_score": 0.3694,
+      "priority_rank": 10,
+      "mean_predicted_lst": 37.1,
+      "max_predicted_lst": 45.15,
+      "mean_ndvi": 0.2954,
+      "mean_ndbi": 0.0132,
+      "area_km2": 15.51,
+      "area_hectares": 1551.0,
+      "estimated_population": 95637,
+      "population_density_per_km2": 6166,
+      "vulnerable_population": 19127,
+      "centroid_lon": 73.8043,
+      "centroid_lat": 18.4883,
+      "total_max_budget_capacity_cr": 18.58,
+      "total_potential_cooling_c": 7.8,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.086,
+          "cooling_per_crore_c": 0.573,
+          "max_capacity": 35.0,
+          "max_cost_cr": 5.25,
+          "max_cooling_c": 3.01
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.09,
+          "cooling_per_crore_c": 0.75,
+          "max_capacity": 35.0,
+          "max_cost_cr": 4.2,
+          "max_cooling_c": 3.15
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.054,
+          "max_capacity": 21.7,
+          "max_cost_cr": 6.076,
+          "max_cooling_c": 0.325
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 20,
+          "max_cost_cr": 1.7,
+          "max_cooling_c": 0.3
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.034,
+          "cooling_per_crore_c": 0.756,
+          "max_capacity": 30,
+          "max_cost_cr": 1.35,
+          "max_cooling_c": 1.02
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-05-dhole-patil-rd",
+      "ward_name": "Admin Ward 05 Dhole Patil Rd",
+      "priority_score": 0.3328,
+      "priority_rank": 11,
+      "mean_predicted_lst": 36.21,
+      "max_predicted_lst": 42.75,
+      "mean_ndvi": 0.3107,
+      "mean_ndbi": -0.027,
+      "area_km2": 19.57,
+      "area_hectares": 1957.0,
+      "estimated_population": 452792,
+      "population_density_per_km2": 23137,
+      "vulnerable_population": 126781,
+      "centroid_lon": 73.9053,
+      "centroid_lat": 18.5253,
+      "total_max_budget_capacity_cr": 24.42,
+      "total_potential_cooling_c": 6.58,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.1,
+          "max_capacity": 58.7,
+          "max_cost_cr": 8.805,
+          "max_cooling_c": 0.881
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.086,
+          "cooling_per_crore_c": 0.717,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 4.3
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.054,
+          "max_capacity": 18.0,
+          "max_cost_cr": 5.04,
+          "max_cooling_c": 0.27
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 30,
+          "max_cost_cr": 2.55,
+          "max_cooling_c": 0.45
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 45,
+          "max_cost_cr": 2.025,
+          "max_cooling_c": 0.675
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-09-tilak-road",
+      "ward_name": "Admin Ward 09 Tilak Road",
+      "priority_score": 0.3204,
+      "priority_rank": 12,
+      "mean_predicted_lst": 36.9,
+      "max_predicted_lst": 41.97,
+      "mean_ndvi": 0.3034,
+      "mean_ndbi": 0.0052,
+      "area_km2": 17.29,
+      "area_hectares": 1729.0,
+      "estimated_population": 117121,
+      "population_density_per_km2": 6773,
+      "vulnerable_population": 23424,
+      "centroid_lon": 73.8237,
+      "centroid_lat": 18.4716,
+      "total_max_budget_capacity_cr": 19.28,
+      "total_potential_cooling_c": 11.16,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.1,
+          "max_capacity": 35.0,
+          "max_cost_cr": 5.25,
+          "max_cooling_c": 0.525
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.23,
+          "cooling_per_crore_c": 1.917,
+          "max_capacity": 35.0,
+          "max_cost_cr": 4.2,
+          "max_cooling_c": 8.05
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.076,
+          "cooling_per_crore_c": 0.271,
+          "max_capacity": 24.2,
+          "max_cost_cr": 6.776,
+          "max_cooling_c": 1.839
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 20,
+          "max_cost_cr": 1.7,
+          "max_cooling_c": 0.3
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 30,
+          "max_cost_cr": 1.35,
+          "max_cooling_c": 0.45
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-10-sahakarnagar",
+      "ward_name": "Admin Ward 10 Sahakarnagar",
+      "priority_score": 0.3083,
+      "priority_rank": 13,
+      "mean_predicted_lst": 36.31,
+      "max_predicted_lst": 41.25,
+      "mean_ndvi": 0.3301,
+      "mean_ndbi": -0.0213,
+      "area_km2": 5.69,
+      "area_hectares": 569.0,
+      "estimated_population": 138640,
+      "population_density_per_km2": 24365,
+      "vulnerable_population": 38819,
+      "centroid_lon": 73.8538,
+      "centroid_lat": 18.489,
+      "total_max_budget_capacity_cr": 13.86,
+      "total_potential_cooling_c": 4.95,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.1,
+          "max_capacity": 17.1,
+          "max_cost_cr": 2.565,
+          "max_cooling_c": 0.257
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.078,
+          "cooling_per_crore_c": 0.65,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 3.9
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.02,
+          "cooling_per_crore_c": 0.071,
+          "max_capacity": 10.2,
+          "max_cost_cr": 2.856,
+          "max_cooling_c": 0.204
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.176,
+          "max_capacity": 17,
+          "max_cost_cr": 1.445,
+          "max_cooling_c": 0.255
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 22,
+          "max_cost_cr": 0.99,
+          "max_cooling_c": 0.33
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-01-aundh",
+      "ward_name": "Admin Ward 01 Aundh",
+      "priority_score": 0.1767,
+      "priority_rank": 14,
+      "mean_predicted_lst": 36.75,
+      "max_predicted_lst": 43.9,
+      "mean_ndvi": 0.342,
+      "mean_ndbi": 0.0062,
+      "area_km2": 44.35,
+      "area_hectares": 4435.0,
+      "estimated_population": 208948,
+      "population_density_per_km2": 4711,
+      "vulnerable_population": 41789,
+      "centroid_lon": 73.7944,
+      "centroid_lat": 18.5508,
+      "total_max_budget_capacity_cr": 29.1,
+      "total_potential_cooling_c": 14.66,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.036,
+          "cooling_per_crore_c": 0.24,
+          "max_capacity": 80.0,
+          "max_cost_cr": 12.0,
+          "max_cooling_c": 2.88
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.21,
+          "cooling_per_crore_c": 1.75,
+          "max_capacity": 30.0,
+          "max_cost_cr": 3.6,
+          "max_cooling_c": 6.3
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.086,
+          "cooling_per_crore_c": 0.307,
+          "max_capacity": 35.0,
+          "max_cost_cr": 9.8,
+          "max_cooling_c": 3.01
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.078,
+          "cooling_per_crore_c": 0.918,
+          "max_capacity": 25,
+          "max_cost_cr": 2.125,
+          "max_cooling_c": 1.95
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 35,
+          "max_cost_cr": 1.575,
+          "max_cooling_c": 0.525
+        }
+      }
+    },
+    {
+      "ward_id": "admin-ward-02-ghole-road",
+      "ward_name": "Admin Ward 02 Ghole Road",
+      "priority_score": 0.1492,
+      "priority_rank": 15,
+      "mean_predicted_lst": 35.89,
+      "max_predicted_lst": 42.34,
+      "mean_ndvi": 0.3538,
+      "mean_ndbi": -0.0278,
+      "area_km2": 17.0,
+      "area_hectares": 1700.0,
+      "estimated_population": 357878,
+      "population_density_per_km2": 21051,
+      "vulnerable_population": 100205,
+      "centroid_lon": 73.8392,
+      "centroid_lat": 18.5276,
+      "total_max_budget_capacity_cr": 23.27,
+      "total_potential_cooling_c": 13.44,
+      "interventions": {
+        "urban_forestry": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.1,
+          "max_capacity": 51.0,
+          "max_cost_cr": 7.65,
+          "max_cooling_c": 0.765
+        },
+        "cool_roofs": {
+          "unit_cooling_lst_c": 0.186,
+          "cooling_per_crore_c": 1.55,
+          "max_capacity": 50.0,
+          "max_cost_cr": 6.0,
+          "max_cooling_c": 9.3
+        },
+        "cool_pavements": {
+          "unit_cooling_lst_c": 0.12,
+          "cooling_per_crore_c": 0.429,
+          "max_capacity": 18.0,
+          "max_cost_cr": 5.04,
+          "max_cooling_c": 2.16
+        },
+        "water_mist_systems": {
+          "unit_cooling_lst_c": 0.018,
+          "cooling_per_crore_c": 0.212,
+          "max_capacity": 30,
+          "max_cost_cr": 2.55,
+          "max_cooling_c": 0.54
+        },
+        "green_transit_shelters": {
+          "unit_cooling_lst_c": 0.015,
+          "cooling_per_crore_c": 0.333,
+          "max_capacity": 45,
+          "max_cost_cr": 2.025,
+          "max_cooling_c": 0.675
+        }
+      }
+    }
+  ]
+}
