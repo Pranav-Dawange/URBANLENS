@@ -1,4 +1,4 @@
-# Environment / secrets — NEVER commit these
+# Environment / secrets
 .env
 
 # Python
@@ -25,8 +25,8 @@ env/
 .DS_Store
 Thumbs.db
 
-# IDE
-.vscode/
+# IDE & Tool Cache
+.kilo/
 .idea/
 zapp.yaml
 
@@ -41,18 +41,14 @@ database/urbanlens.db
 database/*.db-shm
 database/*.db-wal
 
-# Frontend — Node / Vite artefacts
+# Frontend — Node / Vite build artefacts
 frontend/node_modules/
 frontend/dist/
-frontend/.env
 frontend/.env.local
 frontend/.env.*.local
-frontend/public/cesium/
 
 # Large data files — exceed GitHub's 100 MB per-file limit
-# Regenerate with: python backend/process_buildings.py
 data/Pune_Buildings.geojson
-data/pune_buildings_enriched.geojson
 data/grid_checkpoint.parquet
 
 # Session scratch / debug files
