@@ -93,3 +93,18 @@ The quantity of intervention $i \in \{1 \dots 5\}$ allocated to ward $w \in \{1 
 The dataset is generated via [`database/generate_budget_allocator_dataset.py`](file:///c:/Users/Pranav/OneDrive/Desktop/Documents/UrbanlensAI/database/generate_budget_allocator_dataset.py) and stored in:
 - [`data/ward_budget_allocator_dataset.json`](file:///c:/Users/Pranav/OneDrive/Desktop/Documents/UrbanlensAI/data/ward_budget_allocator_dataset.json): Hierarchical JSON payload optimized for frontend dashboards and API consumption.
 - [`data/ward_budget_allocator_dataset.csv`](file:///c:/Users/Pranav/OneDrive/Desktop/Documents/UrbanlensAI/data/ward_budget_allocator_dataset.csv): 15 rows $\times$ 41 columns tabular dataset with all baselines, capacity boundaries, and cooling sensitivities.
+
+---
+
+## 7. High-Volume ML Training Dataset (15,000 Scenarios)
+
+To enable training of machine learning surrogates, neural networks, policy optimizers, or reinforcement learning agents, we provide a scaled dataset generated via [`database/generate_15k_budget_simulation_dataset.py`](file:///c:/Users/Pranav/OneDrive/Desktop/Documents/UrbanlensAI/database/generate_15k_budget_simulation_dataset.py):
+
+- **File**: [`data/ward_budget_allocator_dataset_15k.csv`](file:///c:/Users/Pranav/OneDrive/Desktop/Documents/UrbanlensAI/data/ward_budget_allocator_dataset_15k.csv)
+- **Dimensions**: 15,000 rows $\times$ 43 columns (4.76 MB)
+- **Sampling Distribution**: 1,000 distinct allocation scenarios for each of the 15 PMC wards across:
+  - Budget tiers: Micro (₹0.05 Cr – ₹1.5 Cr), Moderate (₹1.5 Cr – ₹5.0 Cr), and Capital (₹5.0 Cr – ₹30.0 Cr).
+  - Allocation strategies: Cool-Roof Focused, Urban Forestry Focused, Transit & Shading Focused, Water & Micro-Mist Focused, and Balanced Portfolio.
+- **Model Ground Truth**:
+  - `simulated_LST_C` and `cooling_effect_c` are computed directly by running UrbanLensAI's trained Random Forest model (`models/urbanlens_rf_deploy_model.pkl`).
+  - Public health outcomes (`person_degrees_relieved`, `vulnerable_person_degrees_relieved`, `priority_weighted_relief_score`) and ROI metrics (`cooling_efficiency_c_per_cr`, `cost_per_person_degree_inr`, `roi_rating`) are pre-computed for every row.
