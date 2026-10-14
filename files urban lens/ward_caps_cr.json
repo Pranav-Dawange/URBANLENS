@@ -1,0 +1,107 @@
+{
+  "Admin Ward 01 Aundh":{
+    "budget_urban_forestry_cr":5.33,
+    "budget_cool_roofs_cr":3.6,
+    "budget_cool_pavements_cr":4.14,
+    "budget_water_mist_cr":4.22,
+    "budget_green_transit_cr":5.04
+  },
+  "Admin Ward 02 Ghole Road":{
+    "budget_urban_forestry_cr":5.28,
+    "budget_cool_roofs_cr":6.0,
+    "budget_cool_pavements_cr":3.55,
+    "budget_water_mist_cr":4.93,
+    "budget_green_transit_cr":4.32
+  },
+  "Admin Ward 03 Kothrud Karveroad":{
+    "budget_urban_forestry_cr":6.03,
+    "budget_cool_roofs_cr":5.32,
+    "budget_cool_pavements_cr":4.15,
+    "budget_water_mist_cr":4.22,
+    "budget_green_transit_cr":4.19
+  },
+  "Admin Ward 04 Warje Karvenagar":{
+    "budget_urban_forestry_cr":4.21,
+    "budget_cool_roofs_cr":4.2,
+    "budget_cool_pavements_cr":2.94,
+    "budget_water_mist_cr":3.57,
+    "budget_green_transit_cr":3.19
+  },
+  "Admin Ward 05 Dhole Patil Rd":{
+    "budget_urban_forestry_cr":4.43,
+    "budget_cool_roofs_cr":5.09,
+    "budget_cool_pavements_cr":4.06,
+    "budget_water_mist_cr":4.22,
+    "budget_green_transit_cr":4.17
+  },
+  "Admin Ward 06 Yerawda - Sangamwadi":{
+    "budget_urban_forestry_cr":5.52,
+    "budget_cool_roofs_cr":6.0,
+    "budget_cool_pavements_cr":4.78,
+    "budget_water_mist_cr":5.54,
+    "budget_green_transit_cr":5.26
+  },
+  "Admin Ward 07 Nagar Road":{
+    "budget_urban_forestry_cr":7.07,
+    "budget_cool_roofs_cr":3.6,
+    "budget_cool_pavements_cr":5.31,
+    "budget_water_mist_cr":5.29,
+    "budget_green_transit_cr":4.42
+  },
+  "Admin Ward 08 KasbaVishrambaugwada":{
+    "budget_urban_forestry_cr":1.62,
+    "budget_cool_roofs_cr":3.75,
+    "budget_cool_pavements_cr":1.82,
+    "budget_water_mist_cr":2.77,
+    "budget_green_transit_cr":2.53
+  },
+  "Admin Ward 09 Tilak Road":{
+    "budget_urban_forestry_cr":4.11,
+    "budget_cool_roofs_cr":4.2,
+    "budget_cool_pavements_cr":3.26,
+    "budget_water_mist_cr":3.72,
+    "budget_green_transit_cr":3.27
+  },
+  "Admin Ward 10 Sahakarnagar":{
+    "budget_urban_forestry_cr":2.56,
+    "budget_cool_roofs_cr":3.92,
+    "budget_cool_pavements_cr":2.62,
+    "budget_water_mist_cr":3.02,
+    "budget_green_transit_cr":2.89
+  },
+  "Admin Ward 11 Bibwewadi":{
+    "budget_urban_forestry_cr":3.69,
+    "budget_cool_roofs_cr":4.76,
+    "budget_cool_pavements_cr":3.15,
+    "budget_water_mist_cr":3.76,
+    "budget_green_transit_cr":3.59
+  },
+  "Admin Ward 12 Bhavani Peth":{
+    "budget_urban_forestry_cr":1.03,
+    "budget_cool_roofs_cr":3.36,
+    "budget_cool_pavements_cr":1.18,
+    "budget_water_mist_cr":2.33,
+    "budget_green_transit_cr":2.11
+  },
+  "Admin Ward 13 Hadapsar":{
+    "budget_urban_forestry_cr":4.38,
+    "budget_cool_roofs_cr":5.04,
+    "budget_cool_pavements_cr":3.8,
+    "budget_water_mist_cr":4.74,
+    "budget_green_transit_cr":4.05
+  },
+  "Admin Ward 14 Dhankawadi":{
+    "budget_urban_forestry_cr":3.81,
+    "budget_cool_roofs_cr":4.2,
+    "budget_cool_pavements_cr":3.08,
+    "budget_water_mist_cr":3.57,
+    "budget_green_transit_cr":2.94
+  },
+  "Admin Ward 15 Kondhwa Wanavdi":{
+    "budget_urban_forestry_cr":4.6,
+    "budget_cool_roofs_cr":3.6,
+    "budget_cool_pavements_cr":3.82,
+    "budget_water_mist_cr":4.54,
+    "budget_green_transit_cr":4.02
+  }
+}

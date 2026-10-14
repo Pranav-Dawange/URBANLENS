@@ -22,6 +22,7 @@ import AreaAnalysis from './pages/AreaAnalysis';
 import HeatHotspots from './pages/HeatHotspots';
 import CompareAreas from './pages/CompareAreas';
 import WhatIfSimulation from './pages/WhatIfSimulation';
+import BudgetAllocator from './pages/BudgetAllocator';
 import AskUrbanLensAI from './pages/AskUrbanLensAI';
 import { getHealth } from './api/api';
 import { useApi } from './hooks/useApi';
@@ -60,11 +61,29 @@ function AppShell() {
         <Route
           path="/*"
           element={
-            <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+            <div style={{
+              display: 'flex',
+              height: '100vh',
+              overflow: 'hidden',
+              maxWidth: '100vw',
+              background: 'var(--color-bg, #f5f0e8)',
+            }}>
               <Sidebar />
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                minWidth: 0,          /* prevent flex child from overflowing */
+                overflow: 'hidden',
+              }}>
                 <NavBar backendStatus={backendStatus} />
-                <div style={{ flex: 1, overflowY: 'auto' }}>
+                <div style={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  overflowX: 'hidden',
+                  minWidth: 0,
+                }}>
                   <Routes>
                     <Route path="/" element={<DigitalTwin3D />} />
                     <Route path="/3d-digital-twin" element={<DigitalTwinPage />} />
@@ -72,6 +91,7 @@ function AppShell() {
                     <Route path="/heat-hotspots" element={<HeatHotspots />} />
                     <Route path="/compare-areas" element={<CompareAreas />} />
                     <Route path="/what-if" element={<WhatIfSimulation />} />
+                    <Route path="/budget-allocator" element={<BudgetAllocator />} />
                     <Route path="/ask-urbanlensai" element={<AskUrbanLensAI />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>

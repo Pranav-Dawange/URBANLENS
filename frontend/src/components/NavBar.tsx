@@ -1,11 +1,5 @@
-/**
- * src/components/NavBar.tsx
- * =========================
- * Top navigation bar with UrbanLensAI branding and view toggle.
- * Links to two routes: / (Citizen view) and /planner (Planner view).
- */
-
 import styles from './NavBar.module.css';
+import { Sparkles } from 'lucide-react';
 
 interface NavBarProps {
   backendStatus: 'checking' | 'connected' | 'error';
@@ -14,10 +8,10 @@ interface NavBarProps {
 export default function NavBar({ backendStatus }: NavBarProps) {
   const statusLabel =
     backendStatus === 'connected'
-      ? '✓ Backend connected'
+      ? 'Backend Connected'
       : backendStatus === 'error'
-      ? '✗ Backend unreachable'
-      : '⟳ Checking…';
+      ? 'Backend Offline'
+      : 'Connecting…';
 
   const statusClass =
     backendStatus === 'connected'
@@ -27,16 +21,38 @@ export default function NavBar({ backendStatus }: NavBarProps) {
       : styles.statusChecking;
 
   return (
-    <nav className={styles.nav}>
-      {/* Brand */}
-      <div className={styles.brand}>
-        <span className={styles.brandIcon}>🌡</span>
-        <span className={styles.brandName}>UrbanLensAI</span>
-        <span className={styles.brandSub}>Pune Digital Twin</span>
-      </div>
+    <header className={styles.headerWrapper}>
+      {/* Sleek top brand accent border */}
+      <div className={styles.topAccentBar} />
 
-      {/* Backend connectivity indicator */}
-      <div className={`${styles.status} ${statusClass}`}>{statusLabel}</div>
-    </nav>
+      {/* Main Top Nav */}
+      <nav className={styles.nav}>
+        {/* Brand Group */}
+        <div className={styles.brandGroup}>
+          <div className={styles.brandIconWrap} title="UrbanLensAI">
+            <Sparkles size={18} className={styles.brandIcon} />
+          </div>
+          <div className={styles.titleStack}>
+            <div className={styles.platformSub}>
+              <span>URBAN HEAT & CLIMATE ANALYTICS</span>
+              <span className={styles.bullet}>•</span>
+              <span className={styles.locationTag}>PUNE DIGITAL TWIN</span>
+            </div>
+            <div className={styles.portalTitleRow}>
+              <span className={styles.portalTitle}>UrbanLensAI</span>
+              <span className={styles.projectBadge}>ANALYTICS & SIMULATION</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Backend Connectivity Status */}
+        <div className={styles.navMeta}>
+          <div className={`${styles.status} ${statusClass}`}>
+            <span className={styles.statusDot} />
+            {statusLabel}
+          </div>
+        </div>
+      </nav>
+    </header>
   );
 }

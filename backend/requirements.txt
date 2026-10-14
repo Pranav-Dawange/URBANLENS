@@ -24,6 +24,7 @@ pydantic==2.12.5          # Request/response schema validation (used by FastAPI)
 joblib==1.3.2             # Model deserialisation (joblib.load for .pkl files)
 scikit-learn==1.7.2       # RandomForestRegressor (must match training env closely)
 shap==0.49.1              # SHAP explainability for RF model (TreeExplainer)
+xgboost==3.4.1            # XGBoost cooling model for Ward Budget Allocator
 
 # -- Data manipulation -----------------------------------------------------
 pandas==2.3.3             # DataFrame construction for model.predict()

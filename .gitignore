@@ -55,3 +55,5 @@ data/grid_checkpoint.parquet
 _mapdata_verify.json
 check_backend.py
 test_map_fix.py
+.pytest_cache/
+

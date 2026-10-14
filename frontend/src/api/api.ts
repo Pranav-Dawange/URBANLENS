@@ -327,3 +327,127 @@ export async function getBuildings3D(limit = 30_000): Promise<Buildings3DRespons
   });
   return res.data;
 }
+
+// ─── Budget Optimizer ─────────────────────────────────────────────────────────
+
+export interface BudgetIntervention {
+  key: string;
+  unit: string;
+  unit_cost_cr: number;
+}
+
+export interface BudgetWard {
+  ward_id: string;
+  ward_name: string;
+  priority_rank: number;
+  priority_score: number;
+  total_population: number;
+  vulnerable_population: number;
+  area_ha: number;
+  baseline_lst_c: number;
+  caps_cr: {
+    urban_forestry: number;
+    cool_roofs: number;
+    cool_pavements: number;
+    water_mist: number;
+    green_transit: number;
+    [key: string]: number;
+  };
+}
+
+export interface BudgetCatalog {
+  interventions: BudgetIntervention[];
+  modes: {
+    equity: string;
+    vulnerable: string;
+    utilitarian: string;
+    cooling: string;
+    [key: string]: string;
+  };
+  wards: BudgetWard[];
+  max_useful_budget_cr: number;
+}
+
+export interface SolveBudgetRequest {
+  total_budget_cr: number;
+  optimization_mode: 'equity' | 'vulnerable' | 'utilitarian' | 'cooling';
+  equity_floor_pct?: number;
+  top_priority_wards?: number;
+  ward_inclusion?: string[];
+  intervention_weights?: Record<string, number>;
+  max_share_pct?: number | null;
+}
+
+export interface BudgetSummary {
+  optimization_mode: string;
+  objective: string;
+  total_budget_requested_cr: number;
+  total_budget_allocated_cr: number;
+  unallocated_cr: number;
+  wards_funded: number;
+  city_average_cooling_c: number;
+  total_person_degrees_relieved: number;
+  vulnerable_person_degrees_relieved: number;
+  cost_per_person_degree_inr: number | null;
+  share_to_top_priority_wards_pct: number;
+  equity_floor_pct: number;
+  top_funded_ward: string | null;
+  intervention_mix_cr: Record<string, number>;
+}
+
+export interface WardInvestment {
+  cost_cr: number;
+  units_ha?: number;
+  units_10k_sqm?: number;
+  units_km?: number;
+  units_nodes?: number;
+  units_shelters?: number;
+  [key: string]: number | undefined;
+}
+
+export interface WardAllocation {
+  ward_id: string;
+  ward_name: string;
+  priority_rank: number;
+  allocated_budget_cr: number;
+  cooling_achieved_c: number;
+  baseline_lst_c: number;
+  post_intervention_lst_c: number;
+  person_degrees_relieved: number;
+  vulnerable_person_degrees_relieved: number;
+  investments: Record<string, WardInvestment>;
+}
+
+export interface BudgetOptimizationModel {
+  type: string;
+  test_mae_c: number;
+  test_r2: number;
+}
+
+export interface SolveBudgetResponse {
+  summary: BudgetSummary;
+  ward_allocations: WardAllocation[];
+  model: BudgetOptimizationModel;
+}
+
+/**
+ * Fetch the Budget Optimizer catalog containing wards, interventions, unit costs, and caps.
+ */
+export async function getBudgetCatalog(): Promise<BudgetCatalog> {
+  const res = await apiClient.get<BudgetCatalog>('/api/budget-optimizer/catalog');
+  return res.data;
+}
+
+/**
+ * Solve for optimal municipal budget allocation across wards and interventions.
+ */
+export async function solveBudgetOptimization(
+  body: SolveBudgetRequest,
+  signal?: AbortSignal
+): Promise<SolveBudgetResponse> {
+  const res = await apiClient.post<SolveBudgetResponse>('/api/budget-optimizer/solve', body, {
+    signal,
+  });
+  return res.data;
+}
+

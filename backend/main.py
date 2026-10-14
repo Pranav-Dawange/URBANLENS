@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+import asyncio
 import sys
 import os
 import time
@@ -14,6 +15,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import database.db_utils as dbu
 import models.simulation_module as sim
+
+try:
+    from backend.budget_routes import router as budget_router
+except ImportError:
+    from budget_routes import router as budget_router
 
 # Cache for hotspots: max 1 item, TTL 300 seconds (5 minutes)
 # Note: Using an in-memory cache to avoid redundant Supabase queries for the top 100 hotspots,
@@ -45,6 +51,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(budget_router)
 
 class SimulationRequest(BaseModel):
     location_id: int
@@ -234,19 +242,22 @@ async def startup_event():
     dbu._get_model()
     print("Model preloaded successfully.")
 
-    # Warm up Ollama: fire a minimal dummy prompt so llama3.2:latest is loaded
-    # into RAM before any real user request arrives. Without this, the first
-    # /chat call pays a ~18-25s cold-load penalty that blows the timeout.
-    print("Starting up: Warming up Ollama (loading llama3.2:latest into memory)...")
-    try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            await client.post(
-                OLLAMA_GENERATE_URL,
-                json={"model": OLLAMA_MODEL, "prompt": "hi", "stream": False},
-            )
-        print("Ollama warmup complete.")
-    except Exception as exc:
-        print(f"[WARN] Ollama warmup failed (service may not be running): {exc}")
+    # Warm up Ollama in the background — fire-and-forget so startup never blocks.
+    # llama3.2 can take 30-60 s to load into RAM on first use; running this as a
+    # background task means the server is immediately ready for all other routes.
+    async def _ollama_warmup():
+        print("Starting up: Warming up Ollama (loading llama3.2:latest into memory)...")
+        try:
+            async with httpx.AsyncClient(timeout=90) as client:
+                await client.post(
+                    OLLAMA_GENERATE_URL,
+                    json={"model": OLLAMA_MODEL, "prompt": "hi", "stream": False},
+                )
+            print("Ollama warmup complete.")
+        except Exception as exc:
+            print(f"[WARN] Ollama warmup failed (service may not be running): {exc}")
+
+    asyncio.ensure_future(_ollama_warmup())
 
 _startup_time = __import__('time').time()
 

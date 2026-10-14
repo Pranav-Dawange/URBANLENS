@@ -1,9 +1,63 @@
-/* src/index.css — global reset and typography */
+/* src/index.css — Government of Maharashtra & Pune Municipal Corporation Design Tokens */
 
-/* Leaflet map styles — must be imported globally before any react-leaflet component mounts */
+/* Leaflet map styles — must be imported globally */
 @import 'leaflet/dist/leaflet.css';
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;700&display=swap');
+
+/* ── Government Institutional Design Tokens ───────────────────────────────── */
+:root {
+  /* Government Base Palette (Beige / Parchment Document theme) */
+  --color-bg:           #f6f4ee;   /* warm government document parchment / beige */
+  --color-bg-alt:       #ede9df;   /* deeper tone for section accents */
+  --color-surface:      #ffffff;   /* crisp white card surface */
+  --color-surface-2:    #f3f1ea;   /* secondary warm card surface */
+  --color-border:       #d2ccbe;   /* institutional document border */
+  --color-border-light: #e5e0d4;   /* subtle card border */
+  --color-border-dark:  #9e9584;   /* strong table grid line */
+
+  /* Text — high contrast, authoritative */
+  --color-text:         #0f172a;   /* near-black slate */
+  --color-text-2:       #334155;   /* secondary dark slate */
+  --color-text-3:       #64748b;   /* muted slate */
+
+  /* Official Government Accents */
+  --color-gov-navy:     #0b3b60;   /* Official Govt Navy */
+  --color-gov-maroon:   #831843;   /* Municipal seal maroon */
+  --color-gov-gold:     #d97706;   /* Municipal brass / gold */
+  --color-saffron:      #ff671f;   /* India Saffron */
+  --color-green-flag:   #046a38;   /* India Green */
+
+  /* Semantic — Clean / Approved / Success */
+  --color-green:        #15803d;   /* deep forest green */
+  --color-green-light:  #ecfdf5;
+  --color-green-mid:    #22c55e;
+  --color-green-border: #86efac;
+
+  /* Semantic — Error / Critical / Rejection */
+  --color-red:          #b91c1c;   /* warm govt red */
+  --color-red-light:    #fef2f2;
+  --color-red-mid:      #ef4444;
+  --color-red-border:   #fca5a5;
+
+  /* Semantic — Warning / Caution / Moderate */
+  --color-amber:        #b45309;   /* warm amber */
+  --color-amber-light:  #fffbeb;
+  --color-amber-mid:    #f59e0b;
+  --color-amber-border: #fcd34d;
+
+  /* Action Buttons */
+  --color-accent:       #0b3b60;   /* Primary Gov Navy Action */
+  --color-accent-hover: #082842;
+
+  /* Sidebar Tokens */
+  --sidebar-bg:         #081e33;
+  --sidebar-text:       #cbd5e1;
+  --sidebar-active-bg:  #0f355c;
+  --sidebar-active-text:#ffffff;
+  --sidebar-border:     #13395e;
+  --sidebar-width:      260px;
+}
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -13,10 +67,12 @@
 
 html, body, #root {
   height: 100%;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background: #0b1622;
-  color: #c8e6f5;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: var(--color-bg);
+  color: var(--color-text);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
 html {
@@ -28,49 +84,26 @@ a {
   text-decoration: none;
 }
 
-/* ── Custom scrollbar — applied to the main page content scroller ──────────
-   Thin (6 px), rounded, muted slate — clearly visible but not distracting.
-   Works in Chrome/Edge/Safari; Firefox uses scrollbar-width/color below.    */
-
-/* The scrollable content wrapper set in App.tsx */
-div[style*="overflowY"] {
+/* ── Scrollbars ────────────────────────────────────────────────────────────── */
+* {
   scrollbar-width: thin;
-  scrollbar-color: #475569 transparent;
+  scrollbar-color: var(--color-border) transparent;
 }
 
-div[style*="overflowY"]::-webkit-scrollbar {
+*::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
-div[style*="overflowY"]::-webkit-scrollbar-track {
+*::-webkit-scrollbar-track {
   background: transparent;
 }
 
-div[style*="overflowY"]::-webkit-scrollbar-thumb {
-  background: #475569;
-  border-radius: 9999px;
-  transition: background 0.2s ease;
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 4px;
 }
 
-div[style*="overflowY"]::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
-}
-
-/* Also style scrollbars inside page cards/tables (e.g. hotspots table) */
-.tableWrap,
-*[class*="tableWrap"],
-*[class*="hotspotsListCard"] {
-  scrollbar-width: thin;
-  scrollbar-color: #334155 transparent;
-}
-
-.tableWrap::-webkit-scrollbar,
-*[class*="tableWrap"]::-webkit-scrollbar {
-  width: 5px;
-}
-
-.tableWrap::-webkit-scrollbar-thumb,
-*[class*="tableWrap"]::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 9999px;
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-3);
 }
