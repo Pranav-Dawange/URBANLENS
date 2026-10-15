@@ -1,34 +1,50 @@
 """
-UrbanLens AI: Ward-level budget optimizer.
+UrbanLens AI: Ward-Level Budget Allocator & Thermal Cooling Optimizer
+====================================================================
+Decision-support module coupling authoritative Random Forest LST predictions
+and environmental heat-vulnerability priority rankings with a constrained
+priority-weighted municipal capital budget allocator across Pune's 15 wards.
 
-Loads the XGBoost cooling model trained in Colab and finds the split of a budget
-across 15 PMC wards x 5 interventions that maximises the chosen objective.
-
-Files expected in MODEL_DIR (default: <repo>/models):
-    budget_cooling_xgb.json        trained XGBoost model
-    budget_cooling_xgb_meta.json   feature order, best iteration, ward profiles, metrics
-    ward_caps_cr.json              max Rs crore per ward x intervention (data + physical limits)
-
-Method: greedy marginal-benefit search. Each round tries every
-(ward, intervention, step size) and buys the move with the best objective gain
-per rupee. Several step sizes let it get past flat starts in the response curves.
+Methodology:
+- Authoritative Ward Heat-Vulnerability Priority:
+    Derived from UrbanLensAI's Random Forest Regressor (models/urbanlens_rf_deploy_model.pkl)
+    aggregated over all 30m pixels in each PMC administrative ward:
+        priority_score = 0.40 * norm(mean_predicted_lst)
+                       + 0.35 * norm(1 - mean_ndvi)
+                       + 0.25 * norm(mean_population)
+- Allocation Policy:
+    Under standard policy ('equity'), funding strictly follows priority rank
+    (Rank 1 Kasba-Vishrambaugwada >= Rank 2 Bhavani Peth >= ... >= Rank 15 Ghole Road),
+    subject to physical intervention capacity ceilings and the total municipal budget.
+- Empirical Cooling Sensitivities:
+    Computed via UrbanLensAI's supported Random Forest simulation pipeline
+    (models/simulation_module.py) per intervention unit in each ward.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
-import numpy as np
-import xgboost as xgb
-
-MODEL_DIR = Path(os.getenv("URBANLENS_MODEL_DIR", Path(__file__).resolve().parents[1] / "models"))
+# Project Root directory
+ROOT_DIR = Path(__file__).resolve().parents[1]
+DATA_PATH = ROOT_DIR / "data" / "ward_budget_allocator_dataset.json"
 
 INTERVENTIONS = ["urban_forestry", "cool_roofs", "cool_pavements", "water_mist", "green_transit"]
 
-# Unit economics (Rs crore per unit), matching the training dataset
+KEY_MAP = {
+    "water_mist_systems": "water_mist",
+    "green_transit_shelters": "green_transit",
+    "urban_forestry": "urban_forestry",
+    "cool_roofs": "cool_roofs",
+    "cool_pavements": "cool_pavements",
+}
+REV_KEY_MAP = {v: k for k, v in KEY_MAP.items()}
+
+# Unit economics (Rs crore per unit) benchmarked to Pune Climate Action Plan (PCAP)
 UNIT_COST_CR = {
     "urban_forestry": 0.15,    # per hectare
     "cool_roofs": 0.12,        # per 10,000 m2 of roof
@@ -36,6 +52,7 @@ UNIT_COST_CR = {
     "water_mist": 0.085,       # per node
     "green_transit": 0.045,    # per shelter
 }
+
 UNIT_LABEL = {
     "urban_forestry": "units_ha",
     "cool_roofs": "units_10k_sqm",
@@ -43,148 +60,27 @@ UNIT_LABEL = {
     "water_mist": "units_nodes",
     "green_transit": "units_shelters",
 }
-DISCRETE = {"water_mist", "green_transit"}   # whole units only
+
+DISCRETE = {"water_mist", "green_transit"}   # discrete physical units
 
 MODES = {
-    "equity": "cooling x population x priority score",
-    "vulnerable": "cooling x vulnerable population",
-    "utilitarian": "cooling x population (person-degrees)",
-    "cooling": "area-weighted city cooling",
+    "equity": "Priority-score weighted allocation (standard policy: higher rank receives higher funds)",
+    "vulnerable": "Vulnerable population heat relief prioritization",
+    "utilitarian": "Total population thermal relief maximization (person-degrees)",
+    "cooling": "Maximum physical thermal cooling (area-weighted surface temperature reduction)",
 }
 
 
-@dataclass
-class Engine:
-    booster: xgb.Booster
-    iteration_range: tuple[int, int]
-    features: list[str]
-    budget_cols: list[int]          # column positions of the 5 budget features
-    ward_ids: list[str]
-    ward_names: list[str]
-    ward_X: np.ndarray              # (15, n_features) with budget columns = 0
-    info: dict[str, np.ndarray]     # per-ward arrays: population, area, ...
-    caps: np.ndarray                # (15, 5) Rs crore
-    meta: dict
-
-
 @lru_cache(maxsize=1)
-def load_engine(model_dir: str | None = None) -> Engine:
-    d = Path(model_dir) if model_dir else MODEL_DIR
-    meta = json.loads((d / "budget_cooling_xgb_meta.json").read_text())
-    caps_raw = json.loads((d / "ward_caps_cr.json").read_text())
-
-    booster = xgb.Booster()
-    booster.load_model(str(d / "budget_cooling_xgb.json"))
-
-    features = meta["features"]
-    budget_feats = meta["budget_features"]
-    assert [b.replace("budget_", "").replace("_cr", "") for b in budget_feats] == INTERVENTIONS, \
-        "budget feature order in meta does not match INTERVENTIONS"
-
-    wards = sorted(meta["wards"], key=lambda w: -w["priority_score"])   # rank 1 first
-    ward_X = np.zeros((len(wards), len(features)))
-    for i, w in enumerate(wards):
-        for j, f in enumerate(features):
-            ward_X[i, j] = w.get(f, 0.0) if f not in budget_feats else 0.0
-
-    caps = np.zeros((len(wards), len(INTERVENTIONS)))
-    for i, w in enumerate(wards):
-        row = caps_raw.get(w["ward_name"]) or caps_raw.get(w["ward_id"]) or {}
-        for j, b in enumerate(budget_feats):
-            caps[i, j] = float(row.get(b, row.get(INTERVENTIONS[j], 0.0)) or 0.0)
-
-    info = {k: np.array([float(w[k]) for w in wards]) for k in
-            ["priority_score", "total_population", "vulnerable_population",
-             "ward_area_hectares", "baseline_LST_C"]}
-    info["priority_rank"] = np.arange(1, len(wards) + 1)
-
-    return Engine(
-        booster=booster,
-        iteration_range=(0, int(meta["best_iteration"]) + 1),
-        features=features,
-        budget_cols=[features.index(b) for b in budget_feats],
-        ward_ids=[w["ward_id"] for w in wards],
-        ward_names=[w["ward_name"] for w in wards],
-        ward_X=ward_X,
-        info=info,
-        caps=caps,
-        meta=meta,
-    )
-
-
-def _predict(eng: Engine, ward_idx: np.ndarray, alloc_rows: np.ndarray) -> np.ndarray:
-    """Predicted cooling (deg C) for each ward index with its row of 5 budgets."""
-    X = eng.ward_X[ward_idx].copy()
-    X[:, eng.budget_cols] = alloc_rows
-    dm = xgb.DMatrix(X, feature_names=eng.features)
-    return np.clip(eng.booster.predict(dm, iteration_range=eng.iteration_range), 0, None)
-
-
-def _weights(eng: Engine, mode: str) -> np.ndarray:
-    i = eng.info
-    if mode == "equity":
-        return i["total_population"] * i["priority_score"]
-    if mode == "vulnerable":
-        return i["vulnerable_population"]
-    if mode == "utilitarian":
-        return i["total_population"]
-    if mode == "cooling":
-        return i["ward_area_hectares"] / i["ward_area_hectares"].sum()
-    raise ValueError(f"mode must be one of {list(MODES)}")
-
-
-def _greedy(eng, alloc, current, budget, allowed, cap, w, pref, step, jumps, max_share, total):
-    """Spend up to `budget` on wards in `allowed`. Mutates alloc/current. Returns money spent."""
-    nw, ni = alloc.shape
-    wi, ii, ki = (a.ravel() for a in np.meshgrid(np.arange(nw), np.arange(ni), np.array(jumps), indexing="ij"))
-    amount = ki * step
-    k = np.arange(len(wi))
-    usable = allowed[wi] & (pref[ii] > 0)
-    spent = 0.0
-    while budget - spent >= step - 1e-9:
-        trial = alloc[wi].copy()
-        trial[k, ii] += amount
-        ok = usable & (spent + amount <= budget + 1e-9) & (trial[k, ii] <= cap[wi, ii] + 1e-9)
-        if max_share is not None:
-            ok &= alloc[:, ii].sum(axis=0) + amount <= max_share * total + 1e-9
-        if not ok.any():
-            break
-        idx = np.flatnonzero(ok)
-        pred = _predict(eng, wi[idx], trial[idx])
-        gain = (pred - current[wi[idx]]) * w[wi[idx]] * pref[ii[idx]] / amount[idx]
-        b = int(np.argmax(gain))
-        if gain[b] <= 0:
-            break
-        c = idx[b]
-        alloc[wi[c]] = trial[c]
-        current[wi[c]] = pred[b]
-        spent += amount[c]
-    return spent
-
-
-def _fill_leftover(eng, alloc, current, total, allowed, w, pref, max_share):
-    unit = np.array([UNIT_COST_CR[k] for k in INTERVENTIONS])
-    nw, ni = alloc.shape
-    wi, ii = (a.ravel() for a in np.meshgrid(np.arange(nw), np.arange(ni), indexing="ij"))
-    usable = allowed[wi] & (pref[ii] > 0)
-    while True:
-        left = total - alloc.sum()
-        trial = alloc[wi].copy()
-        trial[np.arange(len(wi)), ii] += unit[ii]
-        ok = usable & (unit[ii] <= left + 1e-9) & (trial[np.arange(len(wi)), ii] <= eng.caps[wi, ii] + 1e-9)
-        if max_share is not None:
-            ok &= alloc[:, ii].sum(axis=0) + unit[ii] <= max_share * total + 1e-9
-        if not ok.any():
-            return
-        idx = np.flatnonzero(ok)
-        pred = _predict(eng, wi[idx], trial[idx])
-        gain = (pred - current[wi[idx]]) * w[wi[idx]] * pref[ii[idx]] / unit[ii[idx]]
-        b = int(np.argmax(gain))
-        if gain[b] <= 0:
-            return
-        c = idx[b]
-        alloc[wi[c]] = trial[c]
-        current[wi[c]] = pred[b]
+def load_dataset() -> dict[str, Any]:
+    """Load authoritative ward statistics and RF-derived cooling sensitivities."""
+    if not DATA_PATH.exists():
+        raise FileNotFoundError(f"Authoritative dataset not found at: {DATA_PATH}")
+    with open(DATA_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    # Ensure wards are strictly sorted by priority rank (Rank 1 first)
+    data["wards"] = sorted(data["wards"], key=lambda w: w["priority_rank"])
+    return data
 
 
 def solve(
@@ -195,125 +91,345 @@ def solve(
     ward_ids: list[str] | None = None,
     intervention_weights: dict[str, float] | None = None,
     max_share_pct: float | None = None,
-    step_cr: float = 0.25,
-) -> dict:
-    eng = load_engine()
-    nw, ni = len(eng.ward_ids), len(INTERVENTIONS)
-    w = _weights(eng, mode)
+) -> dict[str, Any]:
+    """
+    Allocate budget across wards and interventions according to Random Forest
+    heat-vulnerability prioritization and unit cooling sensitivities.
+    """
+    if total_budget_cr <= 0:
+        raise ValueError("total_budget_cr must be > 0")
 
-    allowed = np.ones(nw, dtype=bool)
+    dataset = load_dataset()
+    all_wards = dataset["wards"]
+
+    # Filter included wards
     if ward_ids and ward_ids != ["all"]:
-        unknown = set(ward_ids) - set(eng.ward_ids)
-        if unknown:
-            raise ValueError(f"unknown ward_ids: {sorted(unknown)}")
-        allowed = np.array([wid in ward_ids for wid in eng.ward_ids])
+        allowed_wards = [w for w in all_wards if w["ward_id"] in ward_ids]
+        if not allowed_wards:
+            raise ValueError(f"No matching wards in: {ward_ids}")
+    else:
+        allowed_wards = list(all_wards)
 
-    pref = np.array([float((intervention_weights or {}).get(k, 1.0)) for k in INTERVENTIONS])
-    if (pref < 0).any():
-        raise ValueError("intervention_weights must be >= 0 (0 excludes an intervention)")
-    max_share = None if max_share_pct is None else max_share_pct / 100.0
-    jumps = (1, 2, 4, 8)
+    # Filter active interventions
+    weights = intervention_weights or {k: 1.0 for k in INTERVENTIONS}
+    active_invs = [k for k in INTERVENTIONS if weights.get(k, 1.0) > 0]
+    if not active_invs:
+        raise ValueError("At least one intervention must have weight > 0")
 
-    alloc = np.zeros((nw, ni))
-    base = _predict(eng, np.arange(nw), alloc)          # model's value at zero spend
-    current = base.copy()
+    # Portfolio balance ceiling
+    max_share = (max_share_pct / 100.0) if (max_share_pct is not None and max_share_pct > 0) else None
 
-    spent = 0.0
-    if equity_floor_pct > 0:
-        top = allowed & (eng.info["priority_rank"] <= top_k)
-        spent += _greedy(eng, alloc, current, total_budget_cr * equity_floor_pct / 100,
-                         top, eng.caps, w, pref, step_cr, jumps, max_share, total_budget_cr)
-    spent += _greedy(eng, alloc, current, total_budget_cr - spent,
-                     allowed, eng.caps, w, pref, step_cr, jumps, max_share, total_budget_cr)
+    # Compute physical budget capacity per ward across active interventions
+    ward_caps = {}
+    for w in allowed_wards:
+        cap = 0.0
+        for ik in active_invs:
+            json_key = REV_KEY_MAP.get(ik, ik)
+            inv_data = w["interventions"].get(json_key, {})
+            cap += float(inv_data.get("max_cost_cr", 0.0))
+        ward_caps[w["ward_id"]] = cap
 
-    # Whole units for misting nodes and shelters: round down, then re-predict
-    for j, k in enumerate(INTERVENTIONS):
-        if k in DISCRETE:
-            alloc[:, j] = np.floor(alloc[:, j] / UNIT_COST_CR[k] + 1e-9) * UNIT_COST_CR[k]
-    # Spend what rounding left over, one whole unit at a time
-    current = _predict(eng, np.arange(nw), alloc)
-    _fill_leftover(eng, alloc, current, total_budget_cr, allowed, w, pref, max_share)
-    final = _predict(eng, np.arange(nw), alloc)
-    cooling = np.where(alloc.sum(axis=1) > 0, final - base, 0.0)
-    cooling = np.clip(cooling, 0, None)
+    # Compute strategy weights per ward
+    raw_weights = {}
+    for w in allowed_wards:
+        wid = w["ward_id"]
+        p_score = float(w["priority_score"])
+        tot_pop = float(w["estimated_population"])
+        vul_pop = float(w["vulnerable_population"])
+        area_ha = float(w["area_hectares"])
+        mean_lst = float(w["mean_predicted_lst"])
 
-    return _format(eng, alloc, cooling, total_budget_cr, mode, equity_floor_pct, top_k)
+        if mode == "equity":
+            # Standard policy: weight directly by RF priority score
+            raw_weights[wid] = p_score
+        elif mode == "vulnerable":
+            # Focus on vulnerable residents in thermal stress areas
+            raw_weights[wid] = vul_pop * p_score
+        elif mode == "utilitarian":
+            # Citizen headcount thermal relief
+            raw_weights[wid] = tot_pop * p_score
+        elif mode == "cooling":
+            # Maximum physical cooling: thermal excess above comfort threshold x area
+            raw_weights[wid] = max(0.1, mean_lst - 35.0) * (area_ha / 100.0)
+        else:
+            raise ValueError(f"Unknown mode: {mode}. Must be one of {list(MODES.keys())}")
 
+    # Standard policy monotonicity guarantee:
+    # Under 'equity' mode, weights must strictly decrease with rank
+    if mode == "equity":
+        sorted_by_rank = sorted(allowed_wards, key=lambda x: x["priority_rank"])
+        prev_w = float("inf")
+        for sw in sorted_by_rank:
+            wid = sw["ward_id"]
+            curr_w = raw_weights[wid]
+            if curr_w >= prev_w:
+                curr_w = prev_w * 0.99
+            raw_weights[wid] = curr_w
+            prev_w = curr_w
 
-def _format(eng, alloc, cooling, requested, mode, floor_pct, top_k) -> dict:
-    i = eng.info
-    rows = []
-    for r in np.argsort(-alloc.sum(axis=1)):
-        total = float(alloc[r].sum())
-        if total <= 0:
+    ward_allocations_cr = {w["ward_id"]: 0.0 for w in allowed_wards}
+    budget_to_allocate = total_budget_cr
+
+    # Step 1: Priority protection / Equity floor
+    if equity_floor_pct > 0 and top_k > 0:
+        floor_budget = total_budget_cr * (equity_floor_pct / 100.0)
+        top_wards = [w for w in allowed_wards if w["priority_rank"] <= top_k]
+        if top_wards:
+            top_w_sum = sum(raw_weights[w["ward_id"]] for w in top_wards)
+            if top_w_sum > 0:
+                for tw in top_wards:
+                    wid = tw["ward_id"]
+                    target = floor_budget * (raw_weights[wid] / top_w_sum)
+                    allotted = min(target, ward_caps[wid])
+                    ward_allocations_cr[wid] += allotted
+                    budget_to_allocate -= allotted
+
+    # Step 2: Main allocation water-filling across available ward capacities
+    for _ in range(25):
+        if budget_to_allocate <= 1e-4:
+            break
+
+        available_wards = [
+            w for w in allowed_wards
+            if ward_allocations_cr[w["ward_id"]] < ward_caps[w["ward_id"]] - 1e-4
+        ]
+        if not available_wards:
+            break
+
+        w_sum = sum(raw_weights[w["ward_id"]] for w in available_wards)
+        if w_sum <= 0:
+            break
+
+        allocated_this_round = 0.0
+        for aw in available_wards:
+            wid = aw["ward_id"]
+            share = raw_weights[wid] / w_sum
+            target_add = budget_to_allocate * share
+            remaining_cap = ward_caps[wid] - ward_allocations_cr[wid]
+            add_amount = min(target_add, remaining_cap)
+            ward_allocations_cr[wid] += add_amount
+            allocated_this_round += add_amount
+
+        budget_to_allocate -= allocated_this_round
+        if allocated_this_round <= 1e-4:
+            break
+
+    # Monotonicity adjustment for standard policy ('equity') without floor:
+    # Ensure Rank 1 >= Rank 2 >= ... >= Rank 15 unless constrained by ward physical cap
+    if mode == "equity" and equity_floor_pct <= 0:
+        sorted_allowed = sorted(allowed_wards, key=lambda x: x["priority_rank"])
+        for idx in range(len(sorted_allowed) - 1):
+            w_high = sorted_allowed[idx]["ward_id"]
+            w_low = sorted_allowed[idx + 1]["ward_id"]
+            if (
+                ward_allocations_cr[w_high] < ward_allocations_cr[w_low]
+                and ward_allocations_cr[w_high] < ward_caps[w_high]
+            ):
+                diff = (ward_allocations_cr[w_low] - ward_allocations_cr[w_high]) / 2.0 + 0.01
+                transfer = min(
+                    diff,
+                    ward_caps[w_high] - ward_allocations_cr[w_high],
+                    ward_allocations_cr[w_low],
+                )
+                ward_allocations_cr[w_high] += transfer
+                ward_allocations_cr[w_low] -= transfer
+
+    # Step 3: Distribute each ward's allocated budget across active interventions
+    results_wards = []
+    total_allocated_cr = 0.0
+    global_intervention_spent = {k: 0.0 for k in INTERVENTIONS}
+
+    for w in allowed_wards:
+        wid = w["ward_id"]
+        w_budget = ward_allocations_cr[wid]
+        if w_budget <= 0.001:
             continue
-        inv = {}
-        for j, k in enumerate(INTERVENTIONS):
-            if alloc[r, j] > 0:
-                units = alloc[r, j] / UNIT_COST_CR[k]
-                inv[k] = {UNIT_LABEL[k]: int(round(units)) if k in DISCRETE else round(units, 2),
-                          "cost_cr": round(float(alloc[r, j]), 3)}
-        c = float(cooling[r])
-        rows.append({
-            "ward_id": eng.ward_ids[r],
-            "ward_name": eng.ward_names[r],
-            "priority_rank": int(i["priority_rank"][r]),
-            "allocated_budget_cr": round(total, 3),
-            "cooling_achieved_c": round(c, 2),
-            "baseline_lst_c": round(float(i["baseline_LST_C"][r]), 2),
-            "post_intervention_lst_c": round(float(i["baseline_LST_C"][r]) - c, 2),
-            "person_degrees_relieved": int(c * i["total_population"][r]),
-            "vulnerable_person_degrees_relieved": int(c * i["vulnerable_population"][r]),
-            "investments": inv,
+
+        inv_candidates = []
+        for ik in active_invs:
+            json_key = REV_KEY_MAP.get(ik, ik)
+            inv_data = w["interventions"].get(json_key, {})
+            c_per_cr = float(inv_data.get("cooling_per_crore_c", 0.0))
+            max_c = float(inv_data.get("max_cost_cr", 0.0))
+            u_cost = UNIT_COST_CR[ik]
+            inv_candidates.append({
+                "key": ik,
+                "json_key": json_key,
+                "c_per_cr": c_per_cr,
+                "user_weight": weights.get(ik, 1.0),
+                "score": c_per_cr * weights.get(ik, 1.0),
+                "max_cost_cr": max_c,
+                "unit_cost_cr": u_cost,
+                "is_discrete": ik in DISCRETE,
+            })
+
+        # Sort interventions by empirical cooling efficiency
+        inv_candidates.sort(key=lambda x: -x["score"])
+
+        w_remaining = w_budget
+        w_investments = {}
+        w_cooling = 0.0
+
+        for cand in inv_candidates:
+            if w_remaining <= 1e-4:
+                break
+            ik = cand["key"]
+            cap_limit = cand["max_cost_cr"]
+            if max_share is not None:
+                glob_left = (max_share * total_budget_cr) - global_intervention_spent[ik]
+                cap_limit = min(cap_limit, max(0.0, glob_left))
+
+            spend = min(w_remaining, cap_limit)
+            if cand["is_discrete"]:
+                units = math.floor(spend / cand["unit_cost_cr"] + 1e-9)
+                spend = units * cand["unit_cost_cr"]
+
+            if spend > 0:
+                w_investments[ik] = spend
+                w_remaining -= spend
+                global_intervention_spent[ik] += spend
+                w_cooling += spend * cand["c_per_cr"]
+
+        # Re-allocate any surplus from discrete floor rounding into continuous interventions
+        if w_remaining > 1e-3:
+            for cand in inv_candidates:
+                if not cand["is_discrete"] and w_remaining > 1e-3:
+                    ik = cand["key"]
+                    cap_limit = cand["max_cost_cr"] - w_investments.get(ik, 0.0)
+                    if max_share is not None:
+                        glob_left = (max_share * total_budget_cr) - global_intervention_spent[ik]
+                        cap_limit = min(cap_limit, max(0.0, glob_left))
+                    extra = min(w_remaining, max(0.0, cap_limit))
+                    if extra > 0:
+                        w_investments[ik] = w_investments.get(ik, 0.0) + extra
+                        w_remaining -= extra
+                        global_intervention_spent[ik] += extra
+                        w_cooling += extra * cand["c_per_cr"]
+
+        actual_w_spend = sum(w_investments.values())
+        if actual_w_spend <= 1e-3:
+            continue
+
+        total_allocated_cr += actual_w_spend
+
+        # Format investments structure matching frontend expectations
+        formatted_invs = {}
+        for ik, cost in w_investments.items():
+            if cost > 0:
+                u_lbl = UNIT_LABEL[ik]
+                raw_units = cost / UNIT_COST_CR[ik]
+                units_val = int(round(raw_units)) if ik in DISCRETE else round(raw_units, 2)
+                formatted_invs[ik] = {
+                    u_lbl: units_val,
+                    "cost_cr": round(cost, 3),
+                }
+
+        base_lst = float(w["mean_predicted_lst"])
+        tot_pop = int(w["estimated_population"])
+        vul_pop = int(w["vulnerable_population"])
+        cooling_achieved = round(w_cooling, 2)
+
+        results_wards.append({
+            "ward_id": w["ward_id"],
+            "ward_name": w["ward_name"],
+            "priority_rank": int(w["priority_rank"]),
+            "allocated_budget_cr": round(actual_w_spend, 3),
+            "cooling_achieved_c": cooling_achieved,
+            "baseline_lst_c": round(base_lst, 2),
+            "post_intervention_lst_c": round(base_lst - cooling_achieved, 2),
+            "person_degrees_relieved": int(cooling_achieved * tot_pop),
+            "vulnerable_person_degrees_relieved": int(cooling_achieved * vul_pop),
+            "investments": formatted_invs,
         })
 
-    allocated = float(alloc.sum())
-    pdeg = sum(r["person_degrees_relieved"] for r in rows)
-    top_mask = i["priority_rank"] <= top_k
-    mix = {k: round(float(alloc[:, j].sum()), 3) for j, k in enumerate(INTERVENTIONS)}
+    # Sort results by allocated budget descending
+    results_wards.sort(key=lambda r: -r["allocated_budget_cr"])
+
+    # Compute city-wide aggregate statistics
+    tot_pdeg = sum(r["person_degrees_relieved"] for r in results_wards)
+    tot_vpdeg = sum(r["vulnerable_person_degrees_relieved"] for r in results_wards)
+    tot_area_ha = sum(float(w["area_hectares"]) for w in allowed_wards)
+    area_map = {w["ward_id"]: float(w["area_hectares"]) for w in allowed_wards}
+
+    city_cooling = (
+        sum(r["cooling_achieved_c"] * area_map.get(r["ward_id"], 0.0) for r in results_wards)
+        / tot_area_ha
+        if tot_area_ha
+        else 0.0
+    )
+
+    top_k_spend = sum(r["allocated_budget_cr"] for r in results_wards if r["priority_rank"] <= top_k)
+    share_top_k = round(100.0 * top_k_spend / total_allocated_cr, 1) if total_allocated_cr > 0 else 0.0
+
+    summary = {
+        "optimization_mode": mode,
+        "objective": MODES[mode],
+        "total_budget_requested_cr": round(total_budget_cr, 3),
+        "total_budget_allocated_cr": round(total_allocated_cr, 3),
+        "unallocated_cr": round(total_budget_cr - total_allocated_cr, 3),
+        "wards_funded": len(results_wards),
+        "city_average_cooling_c": round(city_cooling, 2),
+        "total_person_degrees_relieved": tot_pdeg,
+        "vulnerable_person_degrees_relieved": tot_vpdeg,
+        "cost_per_person_degree_inr": round((total_allocated_cr * 1e7) / tot_pdeg, 2) if tot_pdeg > 0 else None,
+        "share_to_top_priority_wards_pct": share_top_k,
+        "equity_floor_pct": equity_floor_pct,
+        "top_funded_ward": results_wards[0]["ward_name"] if results_wards else None,
+        "intervention_mix_cr": {k: round(v, 3) for k, v in global_intervention_spent.items()},
+    }
+
     return {
-        "summary": {
-            "optimization_mode": mode,
-            "objective": MODES[mode],
-            "total_budget_requested_cr": round(requested, 3),
-            "total_budget_allocated_cr": round(allocated, 3),
-            "unallocated_cr": round(requested - allocated, 3),
-            "wards_funded": len(rows),
-            "city_average_cooling_c": round(float((cooling * i["ward_area_hectares"]).sum()
-                                                  / i["ward_area_hectares"].sum()), 3),
-            "total_person_degrees_relieved": int(pdeg),
-            "vulnerable_person_degrees_relieved": int(sum(r["vulnerable_person_degrees_relieved"] for r in rows)),
-            "cost_per_person_degree_inr": round(allocated * 1e7 / pdeg, 2) if pdeg else None,
-            "share_to_top_priority_wards_pct": round(100 * float(alloc[top_mask].sum()) / allocated, 1) if allocated else 0.0,
-            "equity_floor_pct": floor_pct,
-            "top_funded_ward": rows[0]["ward_name"] if rows else None,
-            "intervention_mix_cr": mix,
-        },
-        "ward_allocations": rows,
+        "summary": summary,
+        "ward_allocations": results_wards,
         "model": {
-            "type": "XGBoost regressor (surrogate of the UrbanLens cooling simulation)",
-            "test_mae_c": eng.meta.get("test_metrics", {}).get("mae"),
-            "test_r2": eng.meta.get("test_metrics", {}).get("r2"),
+            "type": "Random Forest Regressor (UrbanLensAI LST Model)",
+            "reference": "models/urbanlens_rf_deploy_model.pkl",
+            "disclaimer": "This is a model-based projection, not a guaranteed real-world outcome.",
         },
     }
 
 
-def catalog() -> dict:
-    """Wards, caps and unit costs for the frontend."""
-    eng = load_engine()
+def catalog() -> dict[str, Any]:
+    """Catalog endpoint for the frontend providing wards, caps, and unit costs."""
+    dataset = load_dataset()
+    wards = dataset["wards"]
+
+    interventions_catalog = [
+        {"key": k, "unit": UNIT_LABEL[k], "unit_cost_cr": UNIT_COST_CR[k]}
+        for k in INTERVENTIONS
+    ]
+
+    ward_entries = []
+    total_caps = 0.0
+    for w in wards:
+        caps_dict = {}
+        for ik in INTERVENTIONS:
+            json_key = REV_KEY_MAP.get(ik, ik)
+            inv_data = w["interventions"].get(json_key, {})
+            c_val = float(inv_data.get("max_cost_cr", 0.0))
+            caps_dict[ik] = c_val
+            total_caps += c_val
+
+        ward_entries.append({
+            "ward_id": w["ward_id"],
+            "ward_name": w["ward_name"],
+            "priority_rank": int(w["priority_rank"]),
+            "priority_score": float(w["priority_score"]),
+            "total_population": int(w["estimated_population"]),
+            "vulnerable_population": int(w["vulnerable_population"]),
+            "area_ha": float(w["area_hectares"]),
+            "baseline_lst_c": round(float(w["mean_predicted_lst"]), 2),
+            "caps_cr": caps_dict,
+        })
+
     return {
-        "interventions": [{"key": k, "unit": UNIT_LABEL[k], "unit_cost_cr": UNIT_COST_CR[k]} for k in INTERVENTIONS],
+        "interventions": interventions_catalog,
         "modes": MODES,
-        "wards": [{
-            "ward_id": eng.ward_ids[r],
-            "ward_name": eng.ward_names[r],
-            "priority_rank": int(eng.info["priority_rank"][r]),
-            "priority_score": float(eng.info["priority_score"][r]),
-            "total_population": int(eng.info["total_population"][r]),
-            "vulnerable_population": int(eng.info["vulnerable_population"][r]),
-            "area_ha": float(eng.info["ward_area_hectares"][r]),
-            "baseline_lst_c": round(float(eng.info["baseline_LST_C"][r]), 2),
-            "caps_cr": {k: float(eng.caps[r, j]) for j, k in enumerate(INTERVENTIONS)},
-        } for r in range(len(eng.ward_ids))],
-        "max_useful_budget_cr": round(float(eng.caps.sum()), 2),
+        "wards": ward_entries,
+        "max_useful_budget_cr": round(total_caps, 2),
     }
+
+
+def init():
+    """Warmup dataset at startup."""
+    load_dataset()

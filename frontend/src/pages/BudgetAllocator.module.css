@@ -192,7 +192,9 @@
   border-top: 3px solid #0b3b60;
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
+  z-index: 40;
 }
 
 .deckPrimaryRow {
@@ -582,6 +584,7 @@
 
 .wardDropdownWrap {
   position: relative;
+  z-index: 60;
 }
 
 .wardDropdownTrigger {
@@ -602,14 +605,14 @@
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  width: 260px;
+  width: 280px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  z-index: 1000;
+  border-radius: 6px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  z-index: 9999;
   padding: 0.65rem;
-  max-height: 320px;
+  max-height: 340px;
   overflow-y: auto;
 }
 
@@ -1009,3 +1012,19 @@
   gap: 0.75rem;
   color: #64748b;
 }
+
+.modelDisclaimerNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-top: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #0284c7;
+  border-radius: 4px;
+  font-size: 0.74rem;
+  color: #475569;
+  line-height: 1.45;
+}
+

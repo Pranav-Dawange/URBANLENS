@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  Landmark,
   Download,
   RotateCcw,
   AlertTriangle,
@@ -19,7 +18,7 @@ import {
   TrendingDown,
   Building2,
 } from 'lucide-react';
-import { MapContainer, TileLayer, GeoJSON, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, GeoJSON, useMap, ZoomControl } from 'react-leaflet';
 import L, { type Layer } from 'leaflet';
 
 // ── Auto-fit ward bounds helper ───────────────────────────────────────────
@@ -464,19 +463,6 @@ export default function BudgetAllocator() {
     }
   };
 
-  // Check dominance warning (>80% of allocated budget on one intervention)
-  const dominanceWarning = useMemo(() => {
-    if (!solution || solution.summary.total_budget_allocated_cr <= 0) return null;
-    const mix = solution.summary.intervention_mix_cr;
-    const total = solution.summary.total_budget_allocated_cr;
-    for (const [k, v] of Object.entries(mix)) {
-      if (v / total >= 0.8) {
-        return INTERVENTION_CONFIG[k]?.label || k;
-      }
-    }
-    return null;
-  }, [solution]);
-
   // Leaflet Polygon Styling — realistic transparent overlay on aerial imagery
   const getFeatureStyle = (feature: any) => {
     const props = feature.properties || {};
@@ -617,7 +603,7 @@ export default function BudgetAllocator() {
             Ward Budget Allocator & Cooling Optimizer
           </h1>
           <p className={styles.mainSubtitle}>
-            Intelligent optimization model for ward-wise heat mitigation budget and targeted civil cooling interventions across Pune.
+            Allocates municipal cooling capital based on UrbanLensAI's Random Forest heat-vulnerability prioritization. All cooling figures are model-based projections.
           </p>
         </div>
 
@@ -757,7 +743,10 @@ export default function BudgetAllocator() {
             <button
               type="button"
               className={styles.solveQuickBtn}
-              onClick={() => executeSolve()}
+              onClick={() => {
+                if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+                executeSolve();
+              }}
               disabled={isSolving || allInterventionsOff || noWardsSelected}
             >
               {isSolving ? (
@@ -888,6 +877,25 @@ export default function BudgetAllocator() {
                 </button>
               );
             })}
+            {Object.values(activeInterventions).some((v) => !v) && (
+              <button
+                type="button"
+                className={styles.interventionChip}
+                style={{ borderStyle: 'dashed', color: '#0284c7' }}
+                onClick={() =>
+                  setActiveInterventions({
+                    urban_forestry: true,
+                    cool_roofs: true,
+                    cool_pavements: true,
+                    water_mist: true,
+                    green_transit: true,
+                  })
+                }
+                title="Enable all 5 cooling interventions"
+              >
+                + Enable All
+              </button>
+            )}
           </div>
 
           {/* Ward Inclusion Filter Pill */}
@@ -907,29 +915,36 @@ export default function BudgetAllocator() {
 
             {wardDropdownOpen && (
               <div className={styles.wardDropdownMenu}>
-                <div
-                  className={styles.wardMenuHeader}
-                  onClick={() => {
-                    setSelectedWardIds(['all']);
-                    setWardDropdownOpen(false);
-                  }}
-                  style={{ cursor: 'pointer' }}
-                >
+                <div className={styles.wardMenuHeader}>
                   <span>Select Ward Coverage</span>
-                  <span style={{ color: '#0b3b60', fontWeight: 700 }}>Reset to All</span>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <span
+                      style={{ color: '#0b3b60', fontWeight: 700, cursor: 'pointer' }}
+                      onClick={() => setSelectedWardIds(['all'])}
+                    >
+                      All Wards
+                    </span>
+                    <span style={{ color: '#cbd5e1' }}>|</span>
+                    <span
+                      style={{ color: '#b91c1c', fontWeight: 700, cursor: 'pointer' }}
+                      onClick={() => setSelectedWardIds([])}
+                    >
+                      Clear
+                    </span>
+                  </div>
                 </div>
                 <div
                   className={styles.wardMenuItem}
                   onClick={() => {
-                    setSelectedWardIds(['all']);
-                    setWardDropdownOpen(false);
+                    setSelectedWardIds(selectedWardIds.includes('all') ? [] : ['all']);
                   }}
                 >
                   <input type="checkbox" readOnly checked={selectedWardIds.includes('all')} />
                   <strong>All 15 Wards</strong>
                 </div>
                 {catalog?.wards.map((w) => {
-                  const isChecked = selectedWardIds.includes(w.ward_id);
+                  const allWardIds = (catalog?.wards || []).map((x) => x.ward_id);
+                  const isChecked = selectedWardIds.includes('all') || selectedWardIds.includes(w.ward_id);
                   return (
                     <div
                       key={w.ward_id}
@@ -937,18 +952,19 @@ export default function BudgetAllocator() {
                       onClick={() => {
                         let next: string[];
                         if (selectedWardIds.includes('all')) {
-                          next = [w.ward_id];
-                        } else if (isChecked) {
+                          next = allWardIds.filter((id) => id !== w.ward_id);
+                        } else if (selectedWardIds.includes(w.ward_id)) {
                           next = selectedWardIds.filter((id) => id !== w.ward_id);
-                          if (next.length === 0) next = ['all'];
                         } else {
                           next = [...selectedWardIds, w.ward_id];
-                          if (next.length === (catalog?.wards.length ?? 15)) next = ['all'];
+                          if (next.length >= allWardIds.length) {
+                            next = ['all'];
+                          }
                         }
                         setSelectedWardIds(next);
                       }}
                     >
-                      <input type="checkbox" readOnly checked={selectedWardIds.includes('all') || isChecked} />
+                      <input type="checkbox" readOnly checked={isChecked} />
                       <span>{cleanWardName(w.ward_name)}</span>
                     </div>
                   );
@@ -1161,6 +1177,7 @@ export default function BudgetAllocator() {
                     />
                   )}
 
+                  <ZoomControl position="bottomright" />
                   <AutoFitWards data={geoJsonData} />
 
                   {geoJsonData && (
@@ -1418,6 +1435,13 @@ export default function BudgetAllocator() {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            <div className={styles.modelDisclaimerNote}>
+              <Info size={14} style={{ color: '#0284c7', flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong>Model-Based Projections:</strong> Cooling estimates and temperature reductions are simulated projections calculated from UrbanLensAI's trained Random Forest model (<code>urbanlens_rf_deploy_model.pkl</code>) and ward microclimate sensitivities, not guaranteed real-world outcomes.
+              </div>
             </div>
           </div>
         </>

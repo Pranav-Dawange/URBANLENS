@@ -1,11 +1,16 @@
-"""Run from backend/:  python -m pytest test_budget_optimizer.py -q"""
+"""Run from backend/:  python -m pytest test_budget_optimizer.py -v"""
 import time
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import budget_optimizer as bo
-from budget_routes import router
+try:
+    from backend import budget_optimizer as bo
+    from backend.budget_routes import router
+except ImportError:
+    import budget_optimizer as bo
+    from budget_routes import router
+
 
 app = FastAPI()
 app.include_router(router)
@@ -18,20 +23,47 @@ def test_catalog():
     body = r.json()
     assert len(body["wards"]) == 15
     assert body["wards"][0]["priority_rank"] == 1
+    assert body["wards"][0]["ward_id"] == "admin-ward-08-kasbavishrambaugwada"
 
 
 def test_solve_spends_within_budget_and_caps():
-    eng = bo.load_engine()
+    dataset = bo.load_dataset()
+    wards_dict = {w["ward_id"]: w for w in dataset["wards"]}
+
     for mode in bo.MODES:
         out = bo.solve(25, mode=mode)
         s = out["summary"]
         assert s["total_budget_allocated_cr"] <= 25 + 1e-6
         assert s["total_budget_allocated_cr"] > 24          # nearly all money used
+
         for w in out["ward_allocations"]:
-            r = eng.ward_ids.index(w["ward_id"])
-            for k, v in w["investments"].items():
-                assert v["cost_cr"] <= eng.caps[r, bo.INTERVENTIONS.index(k)] + 1e-6
+            wid = w["ward_id"]
+            ward_raw = wards_dict[wid]
+            assert w["allocated_budget_cr"] >= 0
             assert w["cooling_achieved_c"] >= 0
+
+            # Reconcile intervention investments
+            inv_sum = sum(v["cost_cr"] for v in w["investments"].values())
+            assert abs(inv_sum - w["allocated_budget_cr"]) < 1e-3
+
+            # Verify caps
+            for k, v in w["investments"].items():
+                json_key = bo.REV_KEY_MAP.get(k, k)
+                max_c = ward_raw["interventions"].get(json_key, {}).get("max_cost_cr", 0.0)
+                assert v["cost_cr"] <= max_c + 1e-3
+
+
+def test_priority_monotonicity_standard_policy():
+    """Higher-ranked wards must receive more funding under the standard priority-based policy."""
+    out = bo.solve(25, mode="equity")
+    by_rank = sorted(out["ward_allocations"], key=lambda r: r["priority_rank"])
+    for i in range(len(by_rank) - 1):
+        w_high = by_rank[i]
+        w_low = by_rank[i + 1]
+        assert w_high["allocated_budget_cr"] >= w_low["allocated_budget_cr"], (
+            f"Monotonicity failed: Rank {w_high['priority_rank']} ({w_high['allocated_budget_cr']} Cr) "
+            f"< Rank {w_low['priority_rank']} ({w_low['allocated_budget_cr']} Cr)"
+        )
 
 
 def test_equity_floor_respected():

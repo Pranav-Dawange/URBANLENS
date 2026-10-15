@@ -420,8 +420,10 @@ export interface WardAllocation {
 
 export interface BudgetOptimizationModel {
   type: string;
-  test_mae_c: number;
-  test_r2: number;
+  reference?: string;
+  disclaimer?: string;
+  test_mae_c?: number;
+  test_r2?: number;
 }
 
 export interface SolveBudgetResponse {

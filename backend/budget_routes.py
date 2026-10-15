@@ -32,7 +32,7 @@ class SolveRequest(BaseModel):
                                         description="cap on any one intervention's share of the budget")
 
 
-bo.load_engine()              # load the model once at startup, not on the first request
+bo.init()                     # load authoritative dataset once at startup
 
 
 @router.get("/catalog")

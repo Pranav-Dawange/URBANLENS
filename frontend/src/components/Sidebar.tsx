@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Landmark, Bot, LogOut, UserCircle2, Scan } from 'lucide-react';
+import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Landmark, Bot, LogOut, UserCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import styles from './Sidebar.module.css';
 
