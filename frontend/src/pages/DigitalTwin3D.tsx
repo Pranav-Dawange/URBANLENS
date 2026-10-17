@@ -383,7 +383,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             low_confidence: false,
             computed_at: '',
           }))
-          .sort((a, b) => b.mean_predicted_lst - a.mean_predicted_lst);
+          .sort((a, b) => (b.priority_score ?? 0) - (a.priority_score ?? 0));
 
         setWardsData(wardsFromGeojson);
         wardsDataRef.current = wardsFromGeojson;
@@ -393,7 +393,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         // but don't block rendering on it
         getWards().then(fresh => {
           if (cancelled) return;
-          const sorted = [...fresh].sort((a, b) => b.mean_predicted_lst - a.mean_predicted_lst);
+          const sorted = [...fresh].sort((a, b) => (b.priority_score ?? 0) - (a.priority_score ?? 0));
           setWardsData(sorted);
           wardsDataRef.current = sorted;
           setSelectedWard(prev => sorted.find(w => w.ward_id === prev?.ward_id) ?? sorted[0] ?? prev);
@@ -762,7 +762,9 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
   const avgPop = wardsData.length
     ? Math.round(wardsData.reduce((s, w) => s + w.mean_population, 0) / wardsData.length)
     : null;
-  const hottestWard = wardsData[0] ?? null;
+  const hottestWard = wardsData.length
+    ? [...wardsData].sort((a, b) => b.mean_predicted_lst - a.mean_predicted_lst)[0]
+    : null;
 
   // City-wide average live air temperature (null if data unavailable / all nulls)
   const validLiveTemps = liveData.map(w => w.live_air_temperature_c).filter((t): t is number => t !== null);
@@ -1426,7 +1428,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <Flame size={18} color="#ef4444" /> {showAllWards ? `All ${wardsData.length} Wards` : 'Top 5 Hottest Areas'}
+              <Flame size={18} color="#ef4444" /> {showAllWards ? `All ${wardsData.length} Wards` : 'Top 5 Heat Priority Wards'}
             </div>
             <span
               className={styles.cardAction}
@@ -1440,7 +1442,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
           <table className={styles.tableHotspots}>
             <thead>
               <tr>
-                <th>Rank</th>
+                <th>Priority</th>
                 <th>Ward</th>
                 <th>Predicted LST (°C)</th>
                 <th>NDVI</th>
@@ -1456,7 +1458,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                   title={`Fly to ${cleanWardName(ward.ward_name)}`}
                   style={{ cursor: 'pointer' }}
                 >
-                  <td className={styles.rankBadge}>{idx + 1}</td>
+                  <td className={styles.rankBadge}>#{idx + 1}</td>
                   <td className={styles.areaName}>{cleanWardName(ward.ward_name)}</td>
                   <td className={styles.lstHighlight}>{round2(ward.mean_predicted_lst)}</td>
                   <td>{round2(ward.mean_ndvi)}</td>

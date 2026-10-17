@@ -360,22 +360,23 @@ export default function BudgetAllocator() {
     try {
       const dateStr = new Date().toISOString().split('T')[0];
 
-      // Standard column headers (Row 1)
+      // Active interventions that have allocation > 0 across the city
+      const activeInvKeys = Object.keys(INTERVENTION_CONFIG).filter((k) => {
+        const total = solution.summary?.intervention_mix_cr?.[k] || 0;
+        return total > 0.0001;
+      });
+
+      // Standard, meaningful column headers (no useless technical ward_id slug)
       const headers = [
-        'Ward ID',
-        'Ward Name',
         'Priority Rank',
+        'Ward Name',
         'Allocated Budget (Cr)',
-        'Cooling Achieved (deg C)',
+        'Cooling Relief (deg C)',
         'Baseline LST (deg C)',
-        'Post Intervention LST (deg C)',
-        'Person-Degrees Relieved',
+        'Projected LST (deg C)',
+        'Heat Relief (Person-Degrees)',
         'Vulnerable Relief (Person-Deg)',
-        'Urban Forestry (Cr)',
-        'Cool Roofs (Cr)',
-        'Cool Pavements (Cr)',
-        'Misting Nodes (Cr)',
-        'Transit Shelters (Cr)',
+        ...activeInvKeys.map((k) => `${INTERVENTION_CONFIG[k]?.label || k} (Cr)`),
       ];
 
       const escapeCell = (val: any) => {
@@ -385,44 +386,38 @@ export default function BudgetAllocator() {
       };
 
       const rows = solution.ward_allocations.map((w) => [
-        escapeCell(w.ward_id),
+        escapeCell(w.priority_rank ? `#${w.priority_rank}` : ''),
         escapeCell(cleanWardName(w.ward_name)),
-        w.priority_rank ?? '',
-        (w.allocated_budget_cr ?? 0).toFixed(3),
+        (w.allocated_budget_cr ?? 0).toFixed(2),
         (w.cooling_achieved_c ?? 0).toFixed(2),
-        (w.baseline_lst_c ?? 0).toFixed(2),
-        (w.post_intervention_lst_c ?? 0).toFixed(2),
+        (w.baseline_lst_c ?? 0).toFixed(1),
+        (w.post_intervention_lst_c ?? 0).toFixed(1),
         Math.round(w.person_degrees_relieved ?? 0),
         Math.round(w.vulnerable_person_degrees_relieved ?? 0),
-        (w.investments?.urban_forestry?.cost_cr || 0).toFixed(3),
-        (w.investments?.cool_roofs?.cost_cr || 0).toFixed(3),
-        (w.investments?.cool_pavements?.cost_cr || 0).toFixed(3),
-        (w.investments?.water_mist?.cost_cr || 0).toFixed(3),
-        (w.investments?.green_transit?.cost_cr || 0).toFixed(3),
+        ...activeInvKeys.map((k) => (w.investments?.[k]?.cost_cr || 0).toFixed(2)),
       ]);
 
-      // Summary total row
+      const nWards = solution.ward_allocations.length || 1;
+      const avgBaseline = solution.ward_allocations.reduce((s, w) => s + (w.baseline_lst_c || 0), 0) / nWards;
+      const avgPost = solution.ward_allocations.reduce((s, w) => s + (w.post_intervention_lst_c || 0), 0) / nWards;
+
+      // Summary total row with zero empty holes
       const summaryRow = [
-        escapeCell('TOTAL'),
-        escapeCell('City-wide Allocation Summary'),
-        escapeCell(''),
-        (solution.summary?.total_budget_allocated_cr ?? 0).toFixed(3),
+        escapeCell('SUMMARY'),
+        escapeCell('City-wide Total / Average'),
+        (solution.summary?.total_budget_allocated_cr ?? 0).toFixed(2),
         (solution.summary?.city_average_cooling_c ?? 0).toFixed(2),
-        escapeCell(''),
-        escapeCell(''),
+        avgBaseline.toFixed(1),
+        avgPost.toFixed(1),
         Math.round(solution.summary?.total_person_degrees_relieved ?? 0),
         Math.round(solution.summary?.vulnerable_person_degrees_relieved ?? 0),
-        (solution.summary?.intervention_mix_cr?.urban_forestry || 0).toFixed(3),
-        (solution.summary?.intervention_mix_cr?.cool_roofs || 0).toFixed(3),
-        (solution.summary?.intervention_mix_cr?.cool_pavements || 0).toFixed(3),
-        (solution.summary?.intervention_mix_cr?.water_mist || 0).toFixed(3),
-        (solution.summary?.intervention_mix_cr?.green_transit || 0).toFixed(3),
+        ...activeInvKeys.map((k) => (solution.summary?.intervention_mix_cr?.[k] || 0).toFixed(2)),
       ];
 
       // Build standard CSV lines with CRLF for universal Windows/Excel compatibility
       const csvLines = [
-        headers.map(h => escapeCell(h)).join(','),
-        ...rows.map(r => r.join(',')),
+        headers.map((h) => escapeCell(h)).join(','),
+        ...rows.map((r) => r.join(',')),
         summaryRow.join(','),
       ];
 
@@ -1453,12 +1448,14 @@ export default function BudgetAllocator() {
           <div className={styles.drawerSheet} onClick={(e) => e.stopPropagation()}>
             <div className={styles.drawerHeader}>
               <div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0b3b60', margin: 0 }}>
                   {cleanWardName(selectedWardDetail.ward_name)}
                 </h2>
-                <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                  Priority Rank #{selectedWardDetail.priority_rank} · ID: {selectedWardDetail.ward_id}
-                </span>
+                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>
+                  <span style={{ fontWeight: 700, color: '#0b3b60' }}>Priority Rank #{selectedWardDetail.priority_rank}</span>
+                  <span style={{ margin: '0 6px', color: '#cbd5e1' }}>•</span>
+                  <span>PMC Administrative Zone</span>
+                </div>
               </div>
               <button
                 type="button"

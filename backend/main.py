@@ -803,13 +803,13 @@ async def get_wards_geojson():
 
         props["ward_id"] = slug
         stats = ward_stats.get(slug, {})
-        props["mean_predicted_lst"] = stats.get("mean_predicted_lst")
-        props["max_predicted_lst"]  = stats.get("max_predicted_lst")
-        props["mean_ndvi"]          = stats.get("mean_ndvi")
-        props["mean_ndbi"]          = stats.get("mean_ndbi")
-        props["mean_population"]    = stats.get("mean_population")
-        props["priority_score"]     = stats.get("priority_score")
-        props["pixel_count"]        = stats.get("pixel_count")
+        props["mean_predicted_lst"] = stats.get("mean_predicted_lst") or props.get("mean_predicted_lst")
+        props["max_predicted_lst"]  = stats.get("max_predicted_lst") or props.get("max_predicted_lst")
+        props["mean_ndvi"]          = stats.get("mean_ndvi") if stats.get("mean_ndvi") is not None else props.get("mean_ndvi")
+        props["mean_ndbi"]          = stats.get("mean_ndbi") if stats.get("mean_ndbi") is not None else props.get("mean_ndbi")
+        props["mean_population"]    = stats.get("mean_population") if stats.get("mean_population") is not None else props.get("mean_population")
+        props["priority_score"]     = stats.get("priority_score") if stats.get("priority_score") is not None else props.get("priority_score")
+        props["pixel_count"]        = stats.get("pixel_count") or props.get("pixel_count")
         feat["properties"] = props
 
     _wards_geojson_cache["data"]       = geojson
