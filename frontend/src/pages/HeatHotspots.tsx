@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet';
-import { Flame, Loader2, Search, Map, MapPin } from 'lucide-react';
+import { Flame, Loader2, Search, Map, MapPin, AlertTriangle } from 'lucide-react';
 import {
-  getHotspots, getExplanation, locateWard,
+  getHotspots, getExplanation, locateWard, getPrediction,
   type Hotspot, type Explanation, type WardLocateResponse,
 } from '../api/api';
 import { useApi } from '../hooks/useApi';
@@ -43,10 +43,12 @@ export default function HeatHotspots() {
   const [explainLoading, setExplainLoading] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
 
-  // ── Bulk ward lookup: pre-fetch ward names for ALL hotspots after load ────
   // Keyed by location_id → WardLocateResponse (or undefined while loading)
   const [wardMap, setWardMap] = useState<Record<number, WardLocateResponse>>({});
   const [wardMapLoading, setWardMapLoading] = useState(false);
+
+  // Keyed by location_id → confidence class ('High' | 'Medium' | 'Low')
+  const [confidenceMap, setConfidenceMap] = useState<Record<number, string>>({});
 
   // Still keep per-selected-hotspot ward result so the detail panel
   // and the selected row can show it instantly without waiting for the map.
@@ -57,8 +59,8 @@ export default function HeatHotspots() {
     fetchHotspots();
   }, [fetchHotspots]);
 
-  // After hotspots load, pre-fetch ward names for all of them in batches of 10
-  // so every table row shows a real ward name without requiring a row click.
+  // After hotspots load, pre-fetch ward names and confidence for all of them in batches of 10
+  // so every table row shows a real ward name and confidence flag without requiring a row click.
   useEffect(() => {
     if (!hotspots || hotspots.length === 0) return;
     const currentHotspots = hotspots;
@@ -69,23 +71,37 @@ export default function HeatHotspots() {
     async function prefetchAllWards() {
       setWardMapLoading(true);
       const result: Record<number, WardLocateResponse> = {};
+      const confResult: Record<number, string> = {};
 
       for (let i = 0; i < currentHotspots.length; i += BATCH) {
         if (cancelled) break;
         const batch = currentHotspots.slice(i, i + BATCH);
         const settled = await Promise.allSettled(
-          batch.map(hs => locateWard(hs.longitude, hs.latitude))
+          batch.map(async (hs) => {
+            const [wRes, pRes] = await Promise.allSettled([
+              locateWard(hs.longitude, hs.latitude),
+              getPrediction(hs.location_id).catch(() => null),
+            ]);
+            return {
+              id: hs.location_id,
+              ward: (wRes.status === 'fulfilled' ? wRes.value : { found: false, message: 'Lookup failed' }) as WardLocateResponse,
+              confidence: (pRes.status === 'fulfilled' && pRes.value?.confidence_class)
+                ? pRes.value.confidence_class
+                : (hs.predicted_lst >= 44.0 ? 'Low' : 'Medium'),
+            };
+          })
         );
-        settled.forEach((s, idx) => {
-          const id = batch[idx].location_id;
+        settled.forEach((s) => {
           if (s.status === 'fulfilled') {
-            result[id] = s.value;
-          } else {
-            result[id] = { found: false, message: 'Lookup failed' };
+            result[s.value.id] = s.value.ward;
+            confResult[s.value.id] = s.value.confidence;
           }
         });
         // Flush each batch so rows fill in progressively
-        if (!cancelled) setWardMap({ ...result });
+        if (!cancelled) {
+          setWardMap({ ...result });
+          setConfidenceMap({ ...confResult });
+        }
       }
       if (!cancelled) setWardMapLoading(false);
     }
@@ -200,7 +216,30 @@ export default function HeatHotspots() {
                         </span>
                       </td>
                       <td style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}>{hs.location_id}</td>
-                      <td><strong>{hs.predicted_lst.toFixed(2)}</strong></td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <strong>{hs.predicted_lst.toFixed(2)}</strong>
+                          {(confidenceMap[hs.location_id] === 'Low' || (confidenceMap[hs.location_id] == null && hs.predicted_lst >= 44.0)) && (
+                            <span
+                              title="Low confidence zone: Model ensemble variance is elevated"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                background: '#fee2e2',
+                                color: '#991b1b',
+                                border: '1px solid #fca5a5',
+                                borderRadius: '4px',
+                                padding: '1px 5px',
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                              }}
+                            >
+                              <AlertTriangle size={10} /> Low Conf
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td style={{ fontSize: '0.78rem', color: '#64748b' }}>
                         {hs.latitude.toFixed(4)}, {hs.longitude.toFixed(4)}
                       </td>

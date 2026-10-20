@@ -58,6 +58,8 @@ export interface Prediction {
   predicted_lst: number;
   model_version: string;
   from_cache?: boolean;
+  prediction_std?: number;
+  confidence_class?: 'High' | 'Medium' | 'Low' | string;
 }
 
 export interface ShapContributor {
@@ -82,6 +84,8 @@ export interface SimulationResult {
   baseline_LST_C: number;
   simulated_LST_C: number;
   change_C: number;
+  /** Uncertainty in change (+- std in deg C) */
+  change_std_C?: number;
   /** Delta changes that were applied (keyed by feature name, e.g. "NDVI") */
   changes: Record<string, number>;
   disclaimer?: string;
@@ -450,6 +454,101 @@ export async function solveBudgetOptimization(
   const res = await apiClient.post<SolveBudgetResponse>('/api/budget-optimizer/solve', body, {
     signal,
   });
+  return res.data;
+}
+
+// ─── Model Reliability Map Types & Endpoints ─────────────────────────────────
+
+export interface ReliabilityCell {
+  cell_lat: number;
+  cell_lon: number;
+  mean_residual: number;
+  mean_abs_error: number;
+  mean_std: number;
+  confidence_class: 'High' | 'Medium' | 'Low' | string;
+  pixel_count: number;
+}
+
+export interface ReliabilityMapResponse {
+  cell_size_meters: number;
+  total_cells: number;
+  cells: ReliabilityCell[];
+}
+
+export interface ReliabilityThresholds {
+  metric: string;
+  unit: string;
+  high_threshold: number;
+  medium_threshold: number;
+  min_std?: number;
+  max_std?: number;
+  mean_std?: number;
+  median_std?: number;
+}
+
+export interface ReliabilityTertile {
+  class: 'High' | 'Medium' | 'Low' | string;
+  threshold_label: string;
+  min_std?: number;
+  max_std?: number;
+  mean_std: number;
+  mean_abs_error: number;
+  pixel_count?: number;
+  pct_pixels: number;
+}
+
+export interface ReliabilitySummary {
+  dataset_total_pixels: number;
+  oof_rmse: number;
+  oof_mae: number;
+  pct_within_1c: number;
+  pct_within_2c: number;
+  spearman_correlation: number;
+  spearman_pvalue: number;
+  confidence_thresholds: ReliabilityThresholds;
+  tertiles: ReliabilityTertile[];
+  model_config?: Record<string, unknown>;
+  computed_at?: string;
+}
+
+export interface WardReliability {
+  ward_id: string;
+  ward_name?: string;
+  pixel_count: number;
+  mean_abs_error: number;
+  mean_uncertainty: number;
+  reliability_class: 'High' | 'Medium' | 'Low' | string;
+}
+
+/**
+ * Fetch overall out-of-fold validation metrics and confidence thresholds.
+ */
+export async function getReliabilitySummary(): Promise<ReliabilitySummary> {
+  const res = await apiClient.get<ReliabilitySummary>('/reliability/summary');
+  return res.data;
+}
+
+/**
+ * Fetch ~150m aggregated grid cells for the Leaflet Model Reliability Map.
+ */
+export async function getReliabilityMap(cell: number = 150): Promise<ReliabilityMapResponse> {
+  const res = await apiClient.get<ReliabilityMapResponse>(`/reliability/map?cell=${cell}`);
+  return res.data;
+}
+
+/**
+ * Fetch reliability metrics for all 15 PMC wards.
+ */
+export async function getAllWardReliabilities(): Promise<{ total_wards: number; wards: WardReliability[] }> {
+  const res = await apiClient.get<{ total_wards: number; wards: WardReliability[] }>('/reliability/wards');
+  return res.data;
+}
+
+/**
+ * Fetch reliability metrics for a specific ward.
+ */
+export async function getWardReliability(wardId: string): Promise<WardReliability> {
+  const res = await apiClient.get<WardReliability>(`/reliability/ward/${wardId}`);
   return res.data;
 }
 

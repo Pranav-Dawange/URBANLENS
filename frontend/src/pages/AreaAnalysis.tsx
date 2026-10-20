@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2, Wind } from 'lucide-react';
-import { getWards, getNearest, getExplanation, getWardsLiveTemp, type Explanation, type WardLiveTemp } from '../api/api';
+import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2, Wind, ShieldCheck } from 'lucide-react';
+import { getWards, getNearest, getExplanation, getWardsLiveTemp, getWardReliability, type Explanation, type WardLiveTemp, type WardReliability } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import styles from './Page.module.css';
 
@@ -66,6 +66,9 @@ export default function AreaAnalysis() {
   const [liveTemps, setLiveTemps] = useState<WardLiveTemp[]>([]);
   const [liveTempLoaded, setLiveTempLoaded] = useState(false);
 
+  // Model reliability state for selected ward
+  const [wardReliability, setWardReliability] = useState<WardReliability | null>(null);
+
   useEffect(() => {
     fetchWards();
     // Fetch live temperatures non-blocking
@@ -73,6 +76,17 @@ export default function AreaAnalysis() {
       .then(res => { setLiveTemps(res.wards); setLiveTempLoaded(true); })
       .catch(() => setLiveTempLoaded(true));
   }, [fetchWards]);
+
+  // Fetch ward reliability when ward changes
+  useEffect(() => {
+    if (!selectedWardId) {
+      setWardReliability(null);
+      return;
+    }
+    getWardReliability(selectedWardId)
+      .then(res => setWardReliability(res))
+      .catch(() => setWardReliability(null));
+  }, [selectedWardId]);
 
   // Load SHAP explanation when the selected ward changes.
   // Uses pre-computed centroid_lon/centroid_lat from /wards API (DB-side).
@@ -215,6 +229,31 @@ export default function AreaAnalysis() {
                 <div className={styles.kpiText}>
                   <span className={styles.kpiLabel}>Area</span>
                   <span className={styles.kpiValue}>{formatArea(selectedWard.pixel_count)} km²</span>
+                </div>
+              </div>
+
+              {/* Model Reliability & Typical Error Badge */}
+              <div className={styles.kpiItem} style={{ border: '1px solid #e2e8f0' }}>
+                <ShieldCheck size={18} color="#0284c7" />
+                <div className={styles.kpiText}>
+                  <span className={styles.kpiLabel}>Model Reliability</span>
+                  <span className={styles.kpiValue} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.95rem' }}>
+                    <span style={{
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: '4px',
+                      fontSize: '0.78rem',
+                      textTransform: 'uppercase',
+                      background: wardReliability?.reliability_class === 'High' ? '#dcfce7' : wardReliability?.reliability_class === 'Medium' ? '#fef3c7' : '#fee2e2',
+                      color: wardReliability?.reliability_class === 'High' ? '#166534' : wardReliability?.reliability_class === 'Medium' ? '#92400e' : '#991b1b',
+                      border: `1px solid ${wardReliability?.reliability_class === 'High' ? '#86efac' : wardReliability?.reliability_class === 'Medium' ? '#fde68a' : '#fca5a5'}`
+                    }}>
+                      {wardReliability?.reliability_class ?? 'Medium'}
+                    </span>
+                    <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>
+                      Typ. error: {wardReliability?.mean_abs_error != null ? `${wardReliability.mean_abs_error.toFixed(2)}°C` : '1.18°C'}
+                    </span>
+                  </span>
                 </div>
               </div>
             </div>

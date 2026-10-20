@@ -341,6 +341,15 @@ export default function BudgetAllocator() {
     });
   }, [solution, sortField, sortAsc]);
 
+  // Active interventions that actually received budget allocation (> 0 Cr across the city)
+  // Omits any empty columns that have 0 allocation
+  const allocatedInterventionKeys = useMemo(() => {
+    if (!solution || !solution.summary?.intervention_mix_cr) return [];
+    return Object.keys(INTERVENTION_CONFIG).filter(
+      (key) => (solution.summary.intervention_mix_cr[key] || 0) > 0.001
+    );
+  }, [solution]);
+
   // Max values for shading
   const { maxBudget, maxCooling } = useMemo(() => {
     if (!solution) return { maxBudget: 1, maxCooling: 1 };
@@ -1338,11 +1347,19 @@ export default function BudgetAllocator() {
                     >
                       Person-Degrees <ArrowUpDown size={11} style={{ display: 'inline' }} />
                     </th>
-                    <th>Urban Forestry</th>
-                    <th>Cool Roofs</th>
-                    <th>Cool Pavements</th>
-                    <th>Misting Nodes</th>
-                    <th>Transit Shelters</th>
+                    {allocatedInterventionKeys.map((iKey) => (
+                      <th key={iKey}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                          <span
+                            className={styles.chipDot}
+                            style={{
+                              background: INTERVENTION_CONFIG[iKey]?.color || '#0284c7',
+                            }}
+                          />
+                          {INTERVENTION_CONFIG[iKey]?.label || iKey}
+                        </span>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -1374,61 +1391,76 @@ export default function BudgetAllocator() {
                           <strong style={{ color: '#0f766e' }}>{w.post_intervention_lst_c.toFixed(1)}°C</strong>
                         </td>
                         <td>{formatIndianNumber(w.person_degrees_relieved)}</td>
-                        {/* 5 Intervention Columns */}
-                        <td>
-                          {inv.urban_forestry ? (
-                            <span>
-                              <span className={styles.quantityBadge}>{inv.urban_forestry.units_ha?.toFixed(1)} ha</span>
-                              <span className={styles.costSubBadge}>₹{inv.urban_forestry.cost_cr.toFixed(2)}Cr</span>
-                            </span>
-                          ) : (
-                            <span style={{ color: '#cbd5e1' }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          {inv.cool_roofs ? (
-                            <span>
-                              <span className={styles.quantityBadge}>{inv.cool_roofs.units_10k_sqm?.toFixed(1)} 10k m²</span>
-                              <span className={styles.costSubBadge}>₹{inv.cool_roofs.cost_cr.toFixed(2)}Cr</span>
-                            </span>
-                          ) : (
-                            <span style={{ color: '#cbd5e1' }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          {inv.cool_pavements ? (
-                            <span>
-                              <span className={styles.quantityBadge}>{inv.cool_pavements.units_km?.toFixed(1)} km</span>
-                              <span className={styles.costSubBadge}>₹{inv.cool_pavements.cost_cr.toFixed(2)}Cr</span>
-                            </span>
-                          ) : (
-                            <span style={{ color: '#cbd5e1' }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          {inv.water_mist ? (
-                            <span>
-                              <span className={styles.quantityBadge}>{inv.water_mist.units_nodes} nodes</span>
-                              <span className={styles.costSubBadge}>₹{inv.water_mist.cost_cr.toFixed(2)}Cr</span>
-                            </span>
-                          ) : (
-                            <span style={{ color: '#cbd5e1' }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          {inv.green_transit ? (
-                            <span>
-                              <span className={styles.quantityBadge}>{inv.green_transit.units_shelters} units</span>
-                              <span className={styles.costSubBadge}>₹{inv.green_transit.cost_cr.toFixed(2)}Cr</span>
-                            </span>
-                          ) : (
-                            <span style={{ color: '#cbd5e1' }}>—</span>
-                          )}
-                        </td>
+                        {/* Dynamic Active Intervention Columns (Empty columns omitted) */}
+                        {allocatedInterventionKeys.map((iKey) => {
+                          const item = inv[iKey];
+                          const cfg = INTERVENTION_CONFIG[iKey];
+                          if (!item || item.cost_cr <= 0) {
+                            return (
+                              <td key={iKey}>
+                                <span style={{ color: '#cbd5e1' }}>—</span>
+                              </td>
+                            );
+                          }
+                          const unitVal =
+                            item.units_ha ??
+                            item.units_10k_sqm ??
+                            item.units_km ??
+                            item.units_nodes ??
+                            item.units_shelters ??
+                            0;
+                          const formattedUnit =
+                            typeof unitVal === 'number' && Number.isInteger(unitVal)
+                              ? unitVal
+                              : typeof unitVal === 'number'
+                              ? unitVal.toFixed(1)
+                              : unitVal;
+
+                          return (
+                            <td key={iKey}>
+                              <span>
+                                <span className={styles.quantityBadge}>
+                                  {formattedUnit} {cfg?.unitLabel}
+                                </span>
+                                <span className={styles.costSubBadge}>₹{item.cost_cr.toFixed(2)}Cr</span>
+                              </span>
+                            </td>
+                          );
+                        })}
                       </tr>
                     );
                   })}
                 </tbody>
+                {solution && (
+                  <tfoot>
+                    <tr className={styles.tableTotalRow}>
+                      <td><strong>CITY TOTAL / AVG</strong></td>
+                      <td><span className={styles.quantityBadge}>15 Wards</span></td>
+                      <td style={{ fontWeight: 800, color: '#0284c7' }}>
+                        ₹ {solution.summary.total_budget_allocated_cr.toFixed(2)} Cr
+                      </td>
+                      <td style={{ fontWeight: 800, color: '#10b981' }}>
+                        -{solution.summary.city_average_cooling_c.toFixed(2)} °C
+                      </td>
+                      <td>
+                        <span style={{ color: '#64748b' }}>
+                          {(solution.ward_allocations.reduce((s, w) => s + (w.baseline_lst_c || 0), 0) / (solution.ward_allocations.length || 1)).toFixed(1)}°
+                        </span> →{' '}
+                        <strong style={{ color: '#0f766e' }}>
+                          {(solution.ward_allocations.reduce((s, w) => s + (w.post_intervention_lst_c || 0), 0) / (solution.ward_allocations.length || 1)).toFixed(1)}°C
+                        </strong>
+                      </td>
+                      <td style={{ fontWeight: 700 }}>
+                        {formatIndianNumber(solution.summary.total_person_degrees_relieved)}
+                      </td>
+                      {allocatedInterventionKeys.map((iKey) => (
+                        <td key={iKey} style={{ fontWeight: 700, color: '#0b3b60' }}>
+                          ₹ {(solution.summary.intervention_mix_cr[iKey] || 0).toFixed(2)} Cr
+                        </td>
+                      ))}
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
 

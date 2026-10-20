@@ -998,6 +998,18 @@
   color: #0b3b60;
 }
 
+.tableTotalRow {
+  background: #f1ede2 !important;
+  border-top: 2px solid #0b3b60 !important;
+  font-weight: 700;
+}
+
+.tableTotalRow td {
+  padding: 0.75rem 0.85rem !important;
+  font-size: 0.76rem !important;
+  border-top: 2px solid #0b3b60 !important;
+}
+
 /* ── 10. Empty State ──────────────────────────────────────────────────────── */
 .emptyStateCard {
   display: flex;

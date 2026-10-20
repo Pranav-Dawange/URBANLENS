@@ -1,0 +1,10 @@
+{
+  "metric": "oof_std",
+  "unit": "degC",
+  "high_threshold": 0.5434215883038044,
+  "medium_threshold": 0.8653302903976441,
+  "min_std": 0.0783035159111023,
+  "max_std": 5.069134712219238,
+  "mean_std": 0.7885758876800537,
+  "median_std": 0.6860001683235168
+}

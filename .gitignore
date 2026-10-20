@@ -47,9 +47,10 @@ frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
 
-# Large data files — exceed GitHub's 100 MB per-file limit
+# Large data files — exceed GitHub's 100 MB per-file limit or large intermediate caches
 data/Pune_Buildings.geojson
 data/grid_checkpoint.parquet
+data/reliability_engineered_features.parquet
 
 # Session scratch / debug files
 _mapdata_verify.json

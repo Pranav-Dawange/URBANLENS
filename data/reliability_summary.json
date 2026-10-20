@@ -1,0 +1,61 @@
+{
+  "dataset_total_pixels": 555939,
+  "oof_rmse": 1.536,
+  "oof_mae": 1.179,
+  "pct_within_1c": 52.5,
+  "pct_within_2c": 82.7,
+  "spearman_correlation": 0.23,
+  "spearman_pvalue": 0.0,
+  "confidence_thresholds": {
+    "metric": "oof_std",
+    "unit": "degC",
+    "high_threshold": 0.5434215883038044,
+    "medium_threshold": 0.8653302903976441,
+    "min_std": 0.0783035159111023,
+    "max_std": 5.069134712219238,
+    "mean_std": 0.7885758876800537,
+    "median_std": 0.6860001683235168
+  },
+  "tertiles": [
+    {
+      "class": "High",
+      "threshold_label": "std <= 0.54\u00b0C",
+      "min_std": 0.0783035159111023,
+      "max_std": 0.5434215883038044,
+      "mean_std": 0.3858100175857544,
+      "mean_abs_error": 0.9260060787200928,
+      "pixel_count": 185313,
+      "pct_pixels": 33.33333333333333
+    },
+    {
+      "class": "Medium",
+      "threshold_label": "0.54\u00b0C < std <= 0.87\u00b0C",
+      "min_std": 0.5434215883038044,
+      "max_std": 0.8653302903976441,
+      "mean_std": 0.6918801665306091,
+      "mean_abs_error": 1.105140209197998,
+      "pixel_count": 185313,
+      "pct_pixels": 33.33333333333333
+    },
+    {
+      "class": "Low",
+      "threshold_label": "std > 0.87\u00b0C",
+      "min_std": 0.8653302903976441,
+      "max_std": 5.069134712219238,
+      "mean_std": 1.2880375385284424,
+      "mean_abs_error": 1.5047526359558105,
+      "pixel_count": 185313,
+      "pct_pixels": 33.33333333333333
+    }
+  ],
+  "model_config": {
+    "model_type": "RandomForestRegressor",
+    "n_estimators": 100,
+    "max_depth": 15,
+    "min_samples_leaf": 5,
+    "max_features": 0.6,
+    "random_state": 42,
+    "cv_strategy": "5-Fold Spatial Block Cross-Validation (15x15 grid)"
+  },
+  "computed_at": "2026-10-20T08:01:17.175793Z"
+}

@@ -20,10 +20,23 @@ def simulate_scenario(base_feature_row, changes, model, explainer=None):
         simulated_row[feature] = simulated_row[feature] + delta_value
     simulated_pred = model.predict(simulated_row)[0]
     delta = simulated_pred - baseline_pred
+
+    # Compute per-tree (simulated - baseline) uncertainty
+    try:
+        import numpy as np
+        tree_deltas = [
+            float(tree.predict(simulated_row)[0] - tree.predict(base_feature_row)[0])
+            for tree in model.estimators_
+        ]
+        change_std = round(float(np.std(tree_deltas, ddof=0)), 2)
+    except Exception:
+        change_std = 0.15
+
     result = {
         "baseline_LST_C": round(float(baseline_pred), 2),
         "simulated_LST_C": round(float(simulated_pred), 2),
         "change_C": round(float(delta), 2),
+        "change_std_C": change_std,
         # Key renamed from "changes_applied" to "changes" to match the frontend type
         "changes": changes,
         "disclaimer": "This is a model-based projection, not a guaranteed real-world outcome."

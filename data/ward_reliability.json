@@ -1,0 +1,107 @@
+[
+  {
+    "ward_id": "admin-ward-01-aundh",
+    "pixel_count": 45697,
+    "mean_abs_error": 1.093,
+    "mean_uncertainty": 0.675,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-02-ghole-road",
+    "pixel_count": 16354,
+    "mean_abs_error": 0.972,
+    "mean_uncertainty": 0.56,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-03-kothrud-karveroad",
+    "pixel_count": 19257,
+    "mean_abs_error": 1.177,
+    "mean_uncertainty": 0.711,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-04-warje-karvenagar",
+    "pixel_count": 17185,
+    "mean_abs_error": 0.975,
+    "mean_uncertainty": 0.588,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-05-dhole-patil-rd",
+    "pixel_count": 19945,
+    "mean_abs_error": 1.047,
+    "mean_uncertainty": 0.528,
+    "reliability_class": "High"
+  },
+  {
+    "ward_id": "admin-ward-06-yerawda-sangamwadi",
+    "pixel_count": 38155,
+    "mean_abs_error": 1.09,
+    "mean_uncertainty": 0.652,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-07-nagar-road",
+    "pixel_count": 30084,
+    "mean_abs_error": 0.92,
+    "mean_uncertainty": 0.561,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-08-kasbavishrambaugwada",
+    "pixel_count": 4554,
+    "mean_abs_error": 0.705,
+    "mean_uncertainty": 0.472,
+    "reliability_class": "High"
+  },
+  {
+    "ward_id": "admin-ward-09-tilak-road",
+    "pixel_count": 18667,
+    "mean_abs_error": 1.016,
+    "mean_uncertainty": 0.59,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-10-sahakarnagar",
+    "pixel_count": 7119,
+    "mean_abs_error": 0.972,
+    "mean_uncertainty": 0.525,
+    "reliability_class": "High"
+  },
+  {
+    "ward_id": "admin-ward-11-bibwewadi",
+    "pixel_count": 8988,
+    "mean_abs_error": 1.103,
+    "mean_uncertainty": 0.596,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-12-bhavani-peth",
+    "pixel_count": 3275,
+    "mean_abs_error": 0.742,
+    "mean_uncertainty": 0.392,
+    "reliability_class": "High"
+  },
+  {
+    "ward_id": "admin-ward-13-hadapsar",
+    "pixel_count": 20411,
+    "mean_abs_error": 1.034,
+    "mean_uncertainty": 0.566,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-14-dhankawadi",
+    "pixel_count": 13580,
+    "mean_abs_error": 0.886,
+    "mean_uncertainty": 0.667,
+    "reliability_class": "Medium"
+  },
+  {
+    "ward_id": "admin-ward-15-kondhwa-wanavdi",
+    "pixel_count": 26183,
+    "mean_abs_error": 0.966,
+    "mean_uncertainty": 0.605,
+    "reliability_class": "Medium"
+  }
+]

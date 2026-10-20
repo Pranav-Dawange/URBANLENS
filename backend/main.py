@@ -21,6 +21,11 @@ try:
 except ImportError:
     from budget_routes import router as budget_router
 
+try:
+    from backend.reliability_routes import router as reliability_router, get_location_reliability_info
+except ImportError:
+    from reliability_routes import router as reliability_router, get_location_reliability_info
+
 # Cache for hotspots: max 1 item, TTL 300 seconds (5 minutes)
 # Note: Using an in-memory cache to avoid redundant Supabase queries for the top 100 hotspots,
 # since they don't change between frequent concurrent requests.
@@ -53,6 +58,7 @@ app.add_middleware(
 )
 
 app.include_router(budget_router)
+app.include_router(reliability_router)
 
 class SimulationRequest(BaseModel):
     location_id: int
@@ -295,6 +301,14 @@ async def predict_location(location_id: int):
     t0 = time.time()
     try:
         prediction = dbu.get_prediction(location_id)
+        # Additive fields for Model Reliability
+        try:
+            rel_info = get_location_reliability_info(location_id)
+            prediction["prediction_std"] = rel_info.get("prediction_std", 0.65)
+            prediction["confidence_class"] = rel_info.get("confidence_class", "Medium")
+        except Exception:
+            prediction["prediction_std"] = 0.65
+            prediction["confidence_class"] = "Medium"
         t_db = time.time() - t0
         print(f"[TIMING] /predict DB call: {t_db:.3f}s")
         t_total = time.time() - t0

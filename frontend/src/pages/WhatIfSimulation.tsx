@@ -312,10 +312,16 @@ export default function WhatIfSimulation() {
                 <div className={styles.simDeltaBox} style={{ background: simResult.change_C > 0 ? '#fef2f2' : (simResult.change_C < 0 ? '#ecfdf5' : '#f8fafc'), borderColor: simResult.change_C > 0 ? '#fecaca' : (simResult.change_C < 0 ? '#a7f3d0' : '#e2e8f0') }}>
                   <div className={styles.simResultLabel}>Net Change in LST</div>
                   <div className={styles.simResultValue} style={{ color: simResult.change_C > 0 ? '#dc2626' : (simResult.change_C < 0 ? '#059669' : '#64748b'), fontSize: '2rem' }}>
-                    {simResult.change_C > 0 ? '+' : ''}{simResult.change_C.toFixed(2)} °C
+                    {simResult.change_C > 0 ? '+' : ''}{simResult.change_C.toFixed(2)}
+                    {simResult.change_std_C != null ? ` ± ${simResult.change_std_C.toFixed(2)}` : ''} °C
                   </div>
                   <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '0.5rem' }}>
                     {simResult.change_C > 0 ? 'Warming Effect projected' : (simResult.change_C < 0 ? 'Cooling Effect projected' : 'No significant thermal change projected')}
+                    {simResult.change_std_C != null && (
+                      <span style={{ display: 'block', fontSize: '0.78rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                        Ensemble disagreement: ±{simResult.change_std_C.toFixed(2)}°C across 100 decision trees
+                      </span>
+                    )}
                   </div>
                 </div>
 
