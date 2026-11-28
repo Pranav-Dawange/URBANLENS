@@ -18,6 +18,15 @@
  *   GET  /wards/live-temperature      → { wards: […], … }
  *   GET  /buildings-3d?limit=N        → GeoJSON FeatureCollection of enriched buildings
  *   GET  /wards/locate?lon=&lat=      → { found, ward_id?, ward_name? } — point-in-polygon lookup
+ *
+ * Real-Time endpoints (new – additive):
+ *   GET  /predict/realtime/{id}       → { predicted_lst, predicted_lst_realtime, lst_adjustment_c, live_atmosphere, live_satellite }
+ *   GET  /hotspots/realtime?limit=N   → re-ranked hotspots with live atmospheric adjustment
+ *   GET  /wards/air-quality           → { mean_pm25_ugm3, aqi_category, stations: […] }
+ *   GET  /satellite/ndvi?lat=&lon=    → { ndvi, ndbi, scene_date, primary_source }
+ *   GET  /satellite/modis-stats       → { mean_ndvi, mean_evi, pixel_count, scene_date }
+ *   WS   /ws/live-map                 → streams hotspot_update events every 60s
+ *   POST /realtime/cache/invalidate   → clears all real-time caches
  */
 
 import axios from 'axios';
@@ -552,3 +561,157 @@ export async function getWardReliability(wardId: string): Promise<WardReliabilit
   return res.data;
 }
 
+
+// =============================================================================
+// REAL-TIME TYPES & ENDPOINTS  (additive – nothing above changed)
+// =============================================================================
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+export interface LiveAtmosphere {
+  air_temp_c: number | null;
+  humidity_pct: number | null;
+  wind_speed_kmh: number | null;
+  precipitation_mm: number | null;
+  radiation_wm2: number | null;
+  precip_prob_pct: number | null;
+  from_cache: boolean;
+  fetched_at_utc: string;
+  source: string;
+}
+
+export interface LiveSatellite {
+  ndvi: number | null;
+  ndbi: number | null;
+  evi: number | null;
+  scene_date: string | null;
+  primary_source: string;
+  from_cache: boolean;
+}
+
+export interface RealtimePrediction {
+  location_id: number;
+  /** Original static RF prediction – unchanged */
+  predicted_lst: number;
+  model_version: string;
+  confidence_class: string;
+  prediction_std: number;
+  /** Static prediction + live atmospheric adjustment */
+  predicted_lst_realtime: number;
+  /** How much atmosphere adjusted the prediction (°C) */
+  lst_adjustment_c: number;
+  live_atmosphere: LiveAtmosphere;
+  live_satellite: LiveSatellite;
+  total_latency_s: number;
+  data_note: string;
+}
+
+export interface RealtimeHotspot extends Hotspot {
+  predicted_lst_realtime: number;
+  lst_adjustment_c: number;
+  rank_realtime: number;
+  atmosphere_source: string;
+}
+
+export interface AirQualityReading {
+  value: number;
+  unit: string;
+}
+
+export interface AirQualityStation {
+  station_id: number;
+  station_name: string;
+  latitude: number | null;
+  longitude: number | null;
+  readings: Record<string, AirQualityReading>;
+}
+
+export interface AirQualityResponse {
+  city: string;
+  station_count: number;
+  mean_pm25_ugm3: number | null;
+  mean_pm10_ugm3: number | null;
+  mean_no2_ugm3: number | null;
+  aqi_category: string;
+  aqi_color: string;
+  stations: AirQualityStation[];
+  fetched_at_utc: string;
+  source: string;
+  from_cache: boolean;
+  total_latency_s?: number;
+}
+
+export interface SatelliteNDVI {
+  ndvi: number | null;
+  ndbi: number | null;
+  evi?: number | null;
+  scene_date: string | null;
+  primary_source: string;
+  from_cache: boolean;
+  total_latency_s?: number;
+}
+
+export interface ModisStats {
+  mean_ndvi: number | null;
+  max_ndvi: number | null;
+  min_ndvi: number | null;
+  mean_evi: number | null;
+  pixel_count: number;
+  scene_date: string;
+  resolution_m: number;
+  source: string;
+  tiles_used: string[];
+  fetched_at_utc: string;
+}
+
+// ─── API functions ────────────────────────────────────────────────────────────
+
+/**
+ * Get real-time enhanced prediction for a location.
+ * Includes live atmospheric adjustment + satellite NDVI/NDBI.
+ */
+export async function getRealtimePrediction(locationId: number): Promise<RealtimePrediction> {
+  const res = await apiClient.get<RealtimePrediction>(`/predict/realtime/${locationId}`);
+  return res.data;
+}
+
+/**
+ * Get real-time re-ranked hotspots using today's atmospheric conditions.
+ */
+export async function getRealtimeHotspots(limit = 20): Promise<RealtimeHotspot[]> {
+  const res = await apiClient.get<RealtimeHotspot[]>(`/hotspots/realtime?limit=${limit}`);
+  return res.data;
+}
+
+/**
+ * Get real-time air quality for Pune (OpenAQ v3).
+ */
+export async function getWardsAirQuality(): Promise<AirQualityResponse> {
+  const res = await apiClient.get<AirQualityResponse>('/wards/air-quality');
+  return res.data;
+}
+
+/**
+ * Get latest satellite NDVI/NDBI for a geographic point.
+ * Sentinel-2 primary, MODIS fallback.
+ */
+export async function getSatelliteNDVI(lat: number, lon: number): Promise<SatelliteNDVI> {
+  const res = await apiClient.get<SatelliteNDVI>(`/satellite/ndvi?lat=${lat}&lon=${lon}`);
+  return res.data;
+}
+
+/**
+ * Get MODIS city-wide vegetation statistics for the full Pune PMC region.
+ */
+export async function getModisStats(): Promise<ModisStats> {
+  const res = await apiClient.get<ModisStats>('/satellite/modis-stats');
+  return res.data;
+}
+
+/**
+ * Flush all real-time caches (useful for testing / forced refresh).
+ */
+export async function invalidateRealtimeCaches(): Promise<{ message: string }> {
+  const res = await apiClient.post<{ message: string }>('/realtime/cache/invalidate');
+  return res.data;
+}

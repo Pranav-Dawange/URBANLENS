@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -8,7 +8,16 @@ import os
 import time
 import httpx
 import json
+import datetime as _dt
 from cachetools import TTLCache
+
+# ---------------------------------------------------------------------------
+# Real-time feature modules (new – additive only, nothing changed above)
+# ---------------------------------------------------------------------------
+try:
+    from backend import rt_features, satellite_features, air_quality as aq_module
+except ImportError:
+    import rt_features, satellite_features, air_quality as aq_module
 
 # Ensure the root of the project is in the Python path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -59,6 +68,14 @@ app.add_middleware(
 
 app.include_router(budget_router)
 app.include_router(reliability_router)
+
+# ---------------------------------------------------------------------------
+# WebSocket connection registry (for /ws/live-map)
+# ---------------------------------------------------------------------------
+_ws_connections: list[WebSocket] = []
+
+# Real-time hotspot cache: TTL 60s (re-scored with live atmospheric data)
+_rt_hotspot_cache: dict = {"data": None, "expires_at": 0.0}
 
 class SimulationRequest(BaseModel):
     location_id: int
@@ -1510,3 +1527,346 @@ async def chat(req: ChatRequest):
         "location":         {"lon": req.lon, "lat": req.lat, "location_id": location_id},
         "total_latency_s":  round(t_total, 3),
     }
+
+
+# ==========================================================================
+# REAL-TIME ENDPOINTS
+# Added additively — all existing endpoints above are unchanged.
+# ==========================================================================
+
+# --------------------------------------------------------------------------
+# Background scheduler – pre-warms real-time caches every 15 minutes
+# --------------------------------------------------------------------------
+try:
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+    _scheduler = AsyncIOScheduler()
+    _scheduler_available = True
+except ImportError:
+    _scheduler_available = False
+    print("[RT] APScheduler not installed – background cache refresh disabled. "
+          "Run: pip install apscheduler")
+
+
+async def _rt_cache_refresh():
+    """Background job: pre-warm atmospheric cache for top-50 hotspots."""
+    print("[SCHEDULER] Starting real-time cache refresh for top-50 hotspots...")
+    try:
+        hotspots = dbu.get_hotspots(50)
+        tasks = [
+            rt_features.get_live_atmospheric_data(hs["latitude"], hs["longitude"])
+            for hs in hotspots
+        ]
+        await asyncio.gather(*tasks, return_exceptions=True)
+        print(f"[SCHEDULER] Cache refresh done – {len(hotspots)} locations warmed.")
+    except Exception as exc:
+        print(f"[SCHEDULER] Cache refresh failed: {exc}")
+
+
+@app.on_event("startup")
+async def _rt_startup():
+    """Start the background scheduler on server startup."""
+    if _scheduler_available:
+        _scheduler.add_job(
+            _rt_cache_refresh,
+            trigger="interval",
+            minutes=15,
+            id="rt_cache_refresh",
+            replace_existing=True,
+        )
+        _scheduler.start()
+        print("[RT] APScheduler started – cache refresh every 15 minutes.")
+        # Trigger an immediate first run
+        asyncio.create_task(_rt_cache_refresh())
+    else:
+        print("[RT] APScheduler unavailable – skipping scheduler startup.")
+
+
+# --------------------------------------------------------------------------
+# 1. GET /predict/realtime/{location_id}
+#    Static RF prediction + live atmospheric adjustment + live NDVI/NDBI
+# --------------------------------------------------------------------------
+@app.get("/predict/realtime/{location_id}")
+async def predict_realtime(location_id: int):
+    """
+    Returns the RF model's static prediction ENHANCED with:
+      - Live atmospheric adjustment from Open-Meteo (cloud cover, radiation, rain)
+      - Live NDVI/NDBI from Sentinel-2 or local MODIS HDF4 (feature overlay)
+      - Confidence class from reliability model
+
+    The base static prediction is UNCHANGED. The realtime fields are additive.
+    """
+    t0 = time.time()
+
+    # --- 1. Get base static prediction (existing path, unmodified) ---
+    prediction = dbu.get_prediction(location_id)
+    if not prediction:
+        raise HTTPException(status_code=404, detail=f"Location {location_id} not found.")
+
+    # --- 2. Get location coordinates for API calls ---
+    loc = dbu.get_nearest_location(
+        prediction.get("longitude", 73.8567),
+        prediction.get("latitude", 18.5204),
+    )
+    lat = loc.get("latitude", 18.5204)
+    lon = loc.get("longitude", 73.8567)
+
+    # --- 3. Fetch live data concurrently ---
+    atm_task  = rt_features.get_live_atmospheric_data(lat, lon)
+    sat_task  = satellite_features.get_best_ndvi_ndbi(lat, lon)
+    atm_data, sat_data = await asyncio.gather(atm_task, sat_task, return_exceptions=True)
+
+    if isinstance(atm_data, Exception):
+        atm_data = {"lst_adjustment_c": 0.0, "source": "fallback"}
+    if isinstance(sat_data, Exception):
+        sat_data = {"ndvi": None, "ndbi": None, "source": "fallback"}
+
+    # --- 4. Compute realtime-adjusted LST ---
+    base_lst   = float(prediction.get("predicted_lst", 0.0))
+    lst_adj    = float(atm_data.get("lst_adjustment_c", 0.0))
+    rt_lst     = round(base_lst + lst_adj, 2)
+
+    # --- 5. Reliability info (existing) ---
+    rel_info = get_location_reliability_info(location_id)
+
+    total_latency = round(time.time() - t0, 3)
+
+    return {
+        # Original static prediction (untouched)
+        "location_id":           location_id,
+        "predicted_lst":         base_lst,
+        "model_version":         prediction.get("model_version", "rf-v1"),
+        "confidence_class":      rel_info.get("confidence_class", "Medium"),
+        "prediction_std":        rel_info.get("prediction_std", 0.65),
+
+        # New: real-time enhanced fields
+        "predicted_lst_realtime": rt_lst,
+        "lst_adjustment_c":       round(lst_adj, 3),
+
+        # Live atmospheric conditions (Open-Meteo)
+        "live_atmosphere": {
+            "air_temp_c":        atm_data.get("live_air_temp_c"),
+            "humidity_pct":      atm_data.get("live_humidity_pct"),
+            "wind_speed_kmh":    atm_data.get("live_wind_speed_kmh"),
+            "precipitation_mm":  atm_data.get("live_precipitation_mm"),
+            "radiation_wm2":     atm_data.get("live_radiation_wm2"),
+            "precip_prob_pct":   atm_data.get("live_precip_prob_pct"),
+            "from_cache":        atm_data.get("from_cache"),
+            "fetched_at_utc":    atm_data.get("fetched_at_utc"),
+            "source":            atm_data.get("source"),
+        },
+
+        # Live satellite vegetation/built-up indices
+        "live_satellite": {
+            "ndvi":              sat_data.get("ndvi"),
+            "ndbi":              sat_data.get("ndbi"),
+            "evi":               sat_data.get("evi"),
+            "scene_date":        sat_data.get("scene_date"),
+            "primary_source":    sat_data.get("primary_source"),
+            "from_cache":        sat_data.get("from_cache"),
+        },
+
+        "total_latency_s": total_latency,
+        "data_note": (
+            "predicted_lst = static RF model (unchanged). "
+            "predicted_lst_realtime = static + live atmospheric adjustment. "
+            "live_satellite.ndvi/ndbi reflect today's vegetation state."
+        ),
+    }
+
+
+# --------------------------------------------------------------------------
+# 2. GET /hotspots/realtime
+#    Re-ranks top hotspots using live atmospheric adjustment
+# --------------------------------------------------------------------------
+@app.get("/hotspots/realtime")
+async def get_hotspots_realtime(limit: int = Query(default=20, le=100)):
+    """
+    Returns the top hotspots re-ranked using TODAY's atmospheric conditions.
+    Applies Open-Meteo atmospheric adjustment to each static RF prediction
+    and re-sorts by realtime LST descending.
+
+    Still falls back gracefully if Open-Meteo is unavailable (zero adjustment).
+    All existing /hotspots fields are preserved.
+    """
+    t0 = time.time()
+
+    # Serve from short-lived cache if fresh (60 seconds)
+    now = time.time()
+    if _rt_hotspot_cache["data"] and now < _rt_hotspot_cache["expires_at"]:
+        cached = _rt_hotspot_cache["data"]
+        return cached[:limit]
+
+    # Fetch base top-100 static hotspots
+    base_hotspots = dbu.get_hotspots(100)
+    if not base_hotspots:
+        return []
+
+    # Concurrently fetch atmospheric adjustment for all 100 locations
+    atm_tasks = [
+        rt_features.get_live_atmospheric_data(hs["latitude"], hs["longitude"])
+        for hs in base_hotspots
+    ]
+    adjustments = await asyncio.gather(*atm_tasks, return_exceptions=True)
+
+    realtime_hotspots = []
+    for hs, adj in zip(base_hotspots, adjustments):
+        if isinstance(adj, Exception) or not isinstance(adj, dict):
+            adj_c  = 0.0
+            source = "fallback"
+        else:
+            adj_c  = float(adj.get("lst_adjustment_c", 0.0))
+            source = adj.get("source", "open-meteo")
+
+        rt_lst = round(float(hs["predicted_lst"]) + adj_c, 2)
+        realtime_hotspots.append({
+            **hs,                              # all original fields
+            "predicted_lst_realtime": rt_lst,
+            "lst_adjustment_c":       round(adj_c, 3),
+            "atmosphere_source":      source,
+        })
+
+    # Re-rank by realtime LST
+    realtime_hotspots.sort(key=lambda x: x["predicted_lst_realtime"], reverse=True)
+    for i, hs in enumerate(realtime_hotspots, 1):
+        hs["rank_realtime"] = i
+
+    # Cache for 60 seconds
+    _rt_hotspot_cache["data"]       = realtime_hotspots
+    _rt_hotspot_cache["expires_at"] = now + 60
+
+    # Broadcast update to all WebSocket subscribers
+    if _ws_connections:
+        payload = json.dumps({
+            "type":      "hotspot_update",
+            "timestamp": _dt.datetime.utcnow().isoformat(),
+            "hotspots":  realtime_hotspots[:50],
+        })
+        dead = []
+        for ws in _ws_connections:
+            try:
+                await ws.send_text(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            _ws_connections.remove(ws)
+
+    print(f"[RT] /hotspots/realtime: {len(realtime_hotspots)} hotspots in {time.time()-t0:.2f}s")
+    return realtime_hotspots[:limit]
+
+
+# --------------------------------------------------------------------------
+# 3. GET /wards/air-quality
+#    OpenAQ v3 – city-wide PM2.5, PM10, NO2 for Pune
+# --------------------------------------------------------------------------
+@app.get("/wards/air-quality")
+async def get_wards_air_quality():
+    """
+    Returns real-time air quality data for Pune from OpenAQ v3 API.
+    Includes city-wide aggregates + per-station breakdown.
+    Data: PM2.5, PM10, NO2, AQI category (India NAAQ standards).
+    """
+    t0 = time.time()
+    result = await aq_module.get_pune_air_quality()
+    result["total_latency_s"] = round(time.time() - t0, 3)
+    return result
+
+
+# --------------------------------------------------------------------------
+# 4. GET /satellite/ndvi
+#    Sentinel-2 or MODIS NDVI/EVI for a lat/lon
+# --------------------------------------------------------------------------
+@app.get("/satellite/ndvi")
+async def get_satellite_ndvi(lat: float = Query(...), lon: float = Query(...)):
+    """
+    Returns the latest available NDVI and NDBI for a geographic point.
+    Priority: Sentinel-2 L2A (10m, cloud-aware) → local MODIS HDF4 (500m).
+    Covers the Pune region: SW 18.39,73.73 → NE 18.62,73.96
+    """
+    t0 = time.time()
+    result = await satellite_features.get_best_ndvi_ndbi(lat, lon)
+    result["total_latency_s"] = round(time.time() - t0, 3)
+    return result
+
+
+# --------------------------------------------------------------------------
+# 5. GET /satellite/modis-stats
+#    City-wide NDVI/EVI summary from local MODIS HDF4 tiles
+# --------------------------------------------------------------------------
+@app.get("/satellite/modis-stats")
+async def get_modis_city_stats():
+    """
+    Returns MODIS MYD13A1 vegetation statistics for the entire Pune PMC region.
+    Computed from two local HDF4 tiles (h24v07 + h25v07) covering Pune.
+    Resolution: 500m. Scene date: 2026-11-09 (day 313 of 2026).
+    """
+    result = satellite_features.get_modis_ward_stats()
+    return result
+
+
+# --------------------------------------------------------------------------
+# 6. WebSocket /ws/live-map
+#    Pushes realtime hotspot updates to subscribed frontend tabs
+# --------------------------------------------------------------------------
+@app.websocket("/ws/live-map")
+async def live_map_websocket(websocket: WebSocket):
+    """
+    WebSocket endpoint: streams real-time hotspot updates every 60 seconds.
+    Frontend subscribes once; backend pushes updates automatically.
+    No polling needed on the client side.
+
+    Message format:
+      { "type": "hotspot_update", "timestamp": "...", "hotspots": [...] }
+    """
+    await websocket.accept()
+    _ws_connections.append(websocket)
+    print(f"[WS] Client connected. Total subscribers: {len(_ws_connections)}")
+
+    try:
+        # Send an immediate snapshot on connect
+        hotspots = dbu.get_hotspots(50)
+        await websocket.send_json({
+            "type":      "hotspot_update",
+            "timestamp": _dt.datetime.utcnow().isoformat(),
+            "hotspots":  hotspots,
+            "mode":      "static-initial",
+        })
+
+        # Keep alive – updates are pushed by /hotspots/realtime when called
+        # Also send a live update every 60s if the client stays connected
+        while True:
+            await asyncio.sleep(60)
+            try:
+                rt_data = await get_hotspots_realtime(limit=50)
+                await websocket.send_json({
+                    "type":      "hotspot_update",
+                    "timestamp": _dt.datetime.utcnow().isoformat(),
+                    "hotspots":  rt_data,
+                    "mode":      "realtime",
+                })
+            except Exception as exc:
+                print(f"[WS] Push failed: {exc}")
+                break
+
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if websocket in _ws_connections:
+            _ws_connections.remove(websocket)
+        print(f"[WS] Client disconnected. Remaining: {len(_ws_connections)}")
+
+
+# --------------------------------------------------------------------------
+# 7. POST /realtime/cache/invalidate
+#    Manual cache flush for all real-time data
+# --------------------------------------------------------------------------
+@app.post("/realtime/cache/invalidate")
+async def invalidate_realtime_caches():
+    """
+    Clears all real-time feature caches (atmospheric, satellite, air quality).
+    Forces fresh API calls on the next request. Useful for testing.
+    """
+    rt_features.invalidate_cache()
+    aq_module.invalidate_cache()
+    _rt_hotspot_cache["data"]       = None
+    _rt_hotspot_cache["expires_at"] = 0.0
+    return {"message": "All real-time caches cleared.", "cleared_at_utc": _dt.datetime.utcnow().isoformat()}

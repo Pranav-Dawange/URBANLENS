@@ -35,5 +35,7 @@ shapely>=2.0.0            # Geometry engine for geopandas
 # -- HTTP client (for integration tests / health checks) ------------------
 requests==2.33.1          # Simple HTTP client for manual endpoint testing
 
-# -- Optional: async HTTP client (install if you add async external calls) --
-# httpx                   # Uncomment if async HTTP calls are added later
+# -- Real-Time API integrations (added for live data features) ------------
+apscheduler>=3.10.0       # Background scheduler for cache pre-warming every 15 min
+pyhdf>=0.10.5             # Read MODIS HDF4 tiles (MYD13A1 h24v07 + h25v07)
+sentinelhub>=3.9.0        # Copernicus/Sentinel Hub Python SDK (NDVI/NDBI)
