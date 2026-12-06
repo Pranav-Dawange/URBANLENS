@@ -19,11 +19,9 @@ import SignupPage from './pages/SignupPage';
 import DigitalTwin3D from './pages/DigitalTwin3D';
 import DigitalTwinPage from './pages/DigitalTwinPage';
 import AreaAnalysis from './pages/AreaAnalysis';
-import HeatHotspots from './pages/HeatHotspots';
 import CompareAreas from './pages/CompareAreas';
 import WhatIfSimulation from './pages/WhatIfSimulation';
 import BudgetAllocator from './pages/BudgetAllocator';
-import ModelReliability from './pages/ModelReliability';
 import AskUrbanLensAI from './pages/AskUrbanLensAI';
 import { getHealth } from './api/api';
 import { useApi } from './hooks/useApi';
@@ -89,11 +87,9 @@ function AppShell() {
                     <Route path="/" element={<DigitalTwin3D />} />
                     <Route path="/3d-digital-twin" element={<DigitalTwinPage />} />
                     <Route path="/area-analysis" element={<AreaAnalysis />} />
-                    <Route path="/heat-hotspots" element={<HeatHotspots />} />
                     <Route path="/compare-areas" element={<CompareAreas />} />
                     <Route path="/what-if" element={<WhatIfSimulation />} />
                     <Route path="/budget-allocator" element={<BudgetAllocator />} />
-                    <Route path="/model-reliability" element={<ModelReliability />} />
                     <Route path="/ask-urbanlensai" element={<AskUrbanLensAI />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>

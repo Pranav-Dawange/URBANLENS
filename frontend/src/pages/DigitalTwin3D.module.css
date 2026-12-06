@@ -21,7 +21,7 @@
 /* ── Top Metric Cards Row ─────────────────────────────────────────────────── */
 .topMetricsRow {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 0.85rem;
   width: 100%;
 }

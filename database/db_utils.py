@@ -53,7 +53,9 @@ import httpx
 import joblib
 import numpy as np
 import pandas as pd
+from cachetools import TTLCache
 from dotenv import load_dotenv
+from postgrest.utils import SyncClient as _PostgrestSyncClient
 from supabase import create_client, Client
 
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -74,6 +76,19 @@ if not _SUPABASE_URL or not _SUPABASE_KEY:
 
 # Module-level singleton -- supabase-py Client is thread-safe.
 _supabase: Client = create_client(_SUPABASE_URL, _SUPABASE_KEY)
+
+# Force IPv4 transport on PostgREST to avoid ~42s Windows IPv6 fallback timeouts
+try:
+    _old_pg_session = _supabase.postgrest.session
+    _supabase.postgrest.session = _PostgrestSyncClient(
+        base_url=_old_pg_session.base_url,
+        headers=dict(_old_pg_session.headers),
+        timeout=httpx.Timeout(30.0, connect=5.0),
+        transport=httpx.HTTPTransport(local_address="0.0.0.0"),
+    )
+    _old_pg_session.close()
+except Exception as _pg_exc:
+    print(f"[WARN] Could not configure IPv4 PostgREST transport: {_pg_exc}")
 
 # -------------------------------------------------------------
 # CONFIGURABLE PATHS  (relative to the UrbanLensAI project root)
@@ -153,115 +168,131 @@ def _get_explainer():
 # =============================================================
 # INTERNAL: feature engineering for a single location row
 # =============================================================
-def _build_feature_row(loc: dict) -> pd.DataFrame:
+_NEIGHBOUR_CACHE: TTLCache = TTLCache(maxsize=512, ttl=3600)
+
+
+def _fetch_neighbours(lon: float, lat: float, loc: dict) -> tuple[list[tuple], np.ndarray]:
     """
-    Reconstruct the exact 25-feature vector for a single location.
+    Fetch the k=16 nearest spatial neighbours for (lon, lat) via PostGIS
+    ``get_neighbours`` RPC, re-ranked deterministically by Haversine distance
+    with self dropped.
 
-    Spatial neighbours are fetched via the PostGIS ``get_neighbours`` RPC
-    function defined in schema_postgres.sql.  That function uses the GIST
-    index (<-> KNN operator) for O(log n) retrieval -- consistent with the
-    training pipeline's BallTree Haversine ordering at the scale of Pune's
-    ~30 km extent (error < 0.1 %).
+    Static neighbour context (not predictions) is cached in ``_NEIGHBOUR_CACHE``
+    for repeated scenario evaluations on the same pixel; transient RPC failures
+    are retried up to 3 times before falling back.
+    """
+    cache_key = (round(float(lon), 7), round(float(lat), 7))
+    cached = _NEIGHBOUR_CACHE.get(cache_key)
+    if cached is not None:
+        return list(cached[0]), cached[1].copy()
 
-    Parameters
-    ----------
-    loc : dict
-        Must contain keys: longitude, latitude, ndvi, ndbi, ndwi,
-        elevation, slope, population (= Population_corrected), landcover.
+    rows = []
+    last_exc = None
+    for attempt in range(3):
+        try:
+            resp = _supabase.rpc(
+                "get_neighbours",
+                {
+                    "query_lon": float(lon),
+                    "query_lat": float(lat),
+                    "k":         K_NEIGHBOURS + 30,
+                },
+            ).execute()
+            rows = resp.data or []
+            if rows:
+                break
+        except Exception as exc:
+            last_exc = exc
+            time.sleep(0.25 * (attempt + 1))
 
-    Returns
-    -------
-    pandas.DataFrame
-        Single-row DataFrame with exactly the 25 model features in the
-        correct order, ready to pass directly to model.predict().
+    if not rows:
+        if last_exc is not None:
+            print(f"[WARN] get_neighbours RPC failed after 3 attempts for ({lon}, {lat}): {last_exc}")
+        # Fallback (uncached): use the location's own values as its sole neighbour
+        neighbour_rows = [
+            (
+                float(loc["ndvi"]),
+                float(loc["ndbi"]),
+                float(loc["ndwi"]),
+                float(loc["population"]),
+                float(lon),
+                float(lat),
+            )
+        ]
+        dists = np.array([1e-9], dtype=float)
+        return neighbour_rows, dists
+
+    lon_rad = math.radians(float(lon))
+    lat_rad = math.radians(float(lat))
+
+    all_dists: list[float] = []
+    for r in rows:
+        r_lon_rad = math.radians(float(r["longitude"]))
+        r_lat_rad = math.radians(float(r["latitude"]))
+        dlat = r_lat_rad - lat_rad
+        dlon = r_lon_rad - lon_rad
+        a = (
+            math.sin(dlat / 2) ** 2
+            + math.cos(lat_rad) * math.cos(r_lat_rad) * math.sin(dlon / 2) ** 2
+        )
+        a = min(1.0, max(0.0, a))
+        all_dists.append(2 * math.asin(math.sqrt(a)))
+
+    # Deterministic sort with coordinate tie-breaker so equal distances never permute
+    sorted_indices = sorted(
+        range(len(rows)),
+        key=lambda i: (all_dists[i], float(rows[i]["longitude"]), float(rows[i]["latitude"])),
+    )
+    # Drop self (distance < 1e-9) and take next K_NEIGHBOURS
+    filtered = [i for i in sorted_indices if all_dists[i] > 1e-9]
+    top_k    = filtered[:K_NEIGHBOURS] if filtered else sorted_indices[:1]
+
+    neighbour_rows = [
+        (
+            float(rows[i]["ndvi"]),
+            float(rows[i]["ndbi"]),
+            float(rows[i]["ndwi"]),
+            float(rows[i]["population"]),
+            float(rows[i]["longitude"]),
+            float(rows[i]["latitude"]),
+        )
+        for i in top_k
+    ]
+    dists = np.array([all_dists[i] for i in top_k], dtype=float)
+    dists = np.where(dists < 1e-9, 1e-9, dists)
+    _NEIGHBOUR_CACHE[cache_key] = (list(neighbour_rows), dists.copy())
+    return neighbour_rows, dists
+
+
+def build_feature_row(
+    loc: dict,
+    neighbour_rows: list[tuple],
+    dists: np.ndarray,
+) -> pd.DataFrame:
+    """
+    Single shared feature-engineering function used by both baseline inference
+    and what-if simulation. Computes all 25 model features deterministically from
+    ``loc`` and its spatial ``neighbour_rows`` / ``dists``.
     """
     lon = float(loc["longitude"])
     lat = float(loc["latitude"])
-
-    # ------------------------------------------------------------------
-    # Step 1: k=16 nearest neighbours via PostGIS RPC
-    # ------------------------------------------------------------------
-    # get_neighbours returns up to k rows ordered by geom <-> query point.
-    # We request K_NEIGHBOURS + 30 extra to buffer for Haversine re-ranking
-    # and to guarantee we can drop self (distance   0) and still get 16.
-    try:
-        resp = _supabase.rpc(
-            "get_neighbours",
-            {
-                "query_lon": lon,
-                "query_lat": lat,
-                "k":         K_NEIGHBOURS + 30,
-            },
-        ).execute()
-        rows = resp.data  # list of dicts: {ndvi, ndbi, ndwi, population, longitude, latitude}
-    except Exception:
-        rows = []
-
-    if not rows:
-        # Fallback: use the location's own values as its sole neighbour
-        neighbour_rows = [
-            (loc["ndvi"], loc["ndbi"], loc["ndwi"], loc["population"], lon, lat)
-        ]
-        dists = np.array([1e-9])
-    else:
-        # Re-rank by Haversine distance and drop self (d   0)
-        lon_rad = math.radians(lon)
-        lat_rad = math.radians(lat)
-
-        all_dists: list[float] = []
-        for r in rows:
-            r_lon_rad = math.radians(float(r["longitude"]))
-            r_lat_rad = math.radians(float(r["latitude"]))
-            dlat = r_lat_rad - lat_rad
-            dlon = r_lon_rad - lon_rad
-            a = (
-                math.sin(dlat / 2) ** 2
-                + math.cos(lat_rad) * math.cos(r_lat_rad) * math.sin(dlon / 2) ** 2
-            )
-            a = min(1.0, max(0.0, a))
-            all_dists.append(2 * math.asin(math.sqrt(a)))
-
-        sorted_indices = np.argsort(all_dists)
-        # Drop self (distance < 1e-9) and take next K_NEIGHBOURS
-        filtered = [i for i in sorted_indices if all_dists[i] > 1e-9]
-        top_k    = filtered[:K_NEIGHBOURS] if filtered else sorted_indices[:1].tolist()
-
-        neighbour_rows = [
-            (
-                float(rows[i]["ndvi"]),
-                float(rows[i]["ndbi"]),
-                float(rows[i]["ndwi"]),
-                float(rows[i]["population"]),
-                float(rows[i]["longitude"]),
-                float(rows[i]["latitude"]),
-            )
-            for i in top_k
-        ]
-        dists = np.array([all_dists[i] for i in top_k])
 
     nb_ndvi = np.array([r[0] for r in neighbour_rows], dtype=float)
     nb_ndbi = np.array([r[1] for r in neighbour_rows], dtype=float)
     nb_ndwi = np.array([r[2] for r in neighbour_rows], dtype=float)
     nb_pop  = np.array([r[3] for r in neighbour_rows], dtype=float)
 
-    # ------------------------------------------------------------------
-    # Step 2: guard against div-by-zero
-    # ------------------------------------------------------------------
+    # Guard against div-by-zero
     dists = np.where(dists < 1e-9, 1e-9, dists)
 
-    # ------------------------------------------------------------------
-    # Step 3: k=16 unweighted neighbourhood statistics
-    # ------------------------------------------------------------------
+    # k=16 unweighted neighbourhood statistics
     ndvi_nbhd16_mean       = float(nb_ndvi.mean())
     ndbi_nbhd16_mean       = float(nb_ndbi.mean())
     ndwi_nbhd16_mean       = float(nb_ndwi.mean())
     population_nbhd16_mean = float(nb_pop.mean())
     ndbi_nbhd16_std        = float(nb_ndbi.std())
 
-    # ------------------------------------------------------------------
-    # Step 4: inverse-distance-weighted (wnbhd) means
-    # Exactly mirrors populate_db.py: idists = 1/(dists + 1e-9)
-    # ------------------------------------------------------------------
+    # Inverse-distance-weighted (wnbhd) means (mirrors populate_db.py)
     idists  = 1.0 / (dists + 1e-9)
     weights = idists / idists.sum()
 
@@ -269,17 +300,13 @@ def _build_feature_row(loc: dict) -> pd.DataFrame:
     ndvi_wnbhd_mean = float((nb_ndvi * weights).sum())
     ndwi_wnbhd_mean = float((nb_ndwi * weights).sum())
 
-    # ------------------------------------------------------------------
-    # Step 5: LandCover one-hot encoding
-    # ------------------------------------------------------------------
+    # LandCover one-hot encoding
     lc_code = int(loc["landcover"]) if loc["landcover"] is not None else 30
     lc_map  = {10: 0, 20: 0, 30: 0, 40: 0, 50: 0, 60: 0, 80: 0}
     if lc_code in lc_map:
         lc_map[lc_code] = 1
 
-    # ------------------------------------------------------------------
-    # Step 6: Interaction features
-    # ------------------------------------------------------------------
+    # Interaction features (always recomputed from current raw values)
     ndvi = float(loc["ndvi"])
     ndbi = float(loc["ndbi"])
     ndwi = float(loc["ndwi"])
@@ -291,16 +318,11 @@ def _build_feature_row(loc: dict) -> pd.DataFrame:
     built_minus_green   = ndbi - ndvi
     elev_slope_interact = elev * slop
 
-    # ------------------------------------------------------------------
-    # Step 7: Distance from Pune PMC centroid
-    # ------------------------------------------------------------------
+    # Distance from Pune PMC centroid
     dist_from_center = math.sqrt(
         (lat - CENTER_LAT) ** 2 + (lon - CENTER_LON) ** 2
     )
 
-    # ------------------------------------------------------------------
-    # Step 8: Assemble feature dict in exact model order
-    # ------------------------------------------------------------------
     feature_dict = {
         "NDVI":                   ndvi,
         "NDBI":                   ndbi,
@@ -330,6 +352,63 @@ def _build_feature_row(loc: dict) -> pd.DataFrame:
     }
 
     return pd.DataFrame([feature_dict])[EXPECTED_FEATURES]
+
+
+_LOCATION_CACHE: TTLCache = TTLCache(maxsize=512, ttl=3600)
+
+
+def get_location_context(location_id: int) -> tuple[dict, list[tuple], np.ndarray]:
+    """
+    Fetch a stored location dict together with its k=16 nearest spatial
+    neighbours and Haversine distances for baseline & simulated inference.
+    Caches static location/neighbour inputs (never predictions) to ensure
+    deterministic reproducibility across consecutive scenarios.
+    """
+    loc = _LOCATION_CACHE.get(location_id)
+    if loc is None:
+        loc_resp = None
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                loc_resp = (
+                    _supabase.table("locations")
+                    .select(
+                        "id, longitude, latitude, ndvi, ndbi, ndwi, "
+                        "elevation, slope, population, landcover, actual_lst"
+                    )
+                    .eq("id", location_id)
+                    .limit(1)
+                    .execute()
+                )
+                break
+            except Exception as exc:
+                last_exc = exc
+                time.sleep(0.25 * (attempt + 1))
+
+        if loc_resp is None:
+            if last_exc is not None:
+                raise last_exc
+            raise RuntimeError(f"Failed to fetch location {location_id} from Supabase.")
+        if not loc_resp.data:
+            raise ValueError(f"Location {location_id} not found.")
+
+        loc = _row_to_loc_dict(loc_resp.data[0])
+        _LOCATION_CACHE[location_id] = dict(loc)
+    else:
+        loc = dict(loc)
+
+    neighbour_rows, dists = _fetch_neighbours(loc["longitude"], loc["latitude"], loc)
+    return loc, neighbour_rows, dists
+
+
+def _build_feature_row(loc: dict) -> pd.DataFrame:
+    """
+    Reconstruct the exact 25-feature vector for a single location.
+    Delegates to ``_fetch_neighbours`` + ``build_feature_row`` so all callers
+    share one deterministic feature pipeline.
+    """
+    neighbour_rows, dists = _fetch_neighbours(loc["longitude"], loc["latitude"], loc)
+    return build_feature_row(loc, neighbour_rows, dists)
 
 
 def _row_to_loc_dict(row: dict) -> dict:
@@ -1016,6 +1095,12 @@ _LIVE_TEMP_CACHE: dict = {}              # ward_id -> (temp | None, expires_at)
 # =============================================================
 # PUBLIC FUNCTION 8: get_live_temperature
 # =============================================================
+_OPEN_METEO_CLIENT = httpx.Client(
+    transport=httpx.HTTPTransport(local_address="0.0.0.0"),
+    timeout=httpx.Timeout(5.0, connect=3.0),
+)
+
+
 def get_live_temperature(lat: float, lon: float) -> float | None:
     """
     Fetch the current 2m air temperature ( deg C) from the Open-Meteo free API.
@@ -1059,7 +1144,7 @@ def get_live_temperature(lat: float, lon: float) -> float | None:
         "&current=temperature_2m"
     )
     try:
-        resp = httpx.get(api_url, timeout=5.0)
+        resp = _OPEN_METEO_CLIENT.get(api_url)
         resp.raise_for_status()
         data = resp.json()
         temp = data["current"]["temperature_2m"]
@@ -1195,21 +1280,25 @@ def get_all_wards_with_live_temp() -> list[dict]:
     # Load centroids from GeoJSON (no-op after first call)
     centroids = _load_ward_centroids()
 
-    results: list[dict] = []
-    for w in wards:
+    def _resolve_ward_temp(w: dict) -> tuple[float | None, bool]:
         wid = w["ward_id"]
+        cent = centroids.get(wid, {})
+        c_lat = cent.get("lat")
+        c_lon = cent.get("lon")
+        if c_lat is not None and c_lon is not None:
+            return get_live_temperature_cached(wid, c_lat, c_lon)
+        return None, False
 
-        # Look up centroid for this ward
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        temp_results = list(pool.map(_resolve_ward_temp, wards))
+
+    results: list[dict] = []
+    for w, (live_temp, from_cache) in zip(wards, temp_results):
+        wid = w["ward_id"]
         cent  = centroids.get(wid, {})
         c_lat = cent.get("lat")
         c_lon = cent.get("lon")
-
-        # Fetch live temperature (cached after first call within TTL)
-        if c_lat is not None and c_lon is not None:
-            live_temp, from_cache = get_live_temperature_cached(wid, c_lat, c_lon)
-        else:
-            live_temp  = None
-            from_cache = False
 
         results.append({
             # Identity

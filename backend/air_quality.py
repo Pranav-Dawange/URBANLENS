@@ -111,7 +111,10 @@ async def get_pune_air_quality() -> dict:
     headers = {"X-API-Key": OPENAQ_API_KEY} if OPENAQ_API_KEY else {}
 
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(15.0, connect=5.0),
+            transport=httpx.AsyncHTTPTransport(local_address="0.0.0.0"),
+        ) as client:
             # Step 1: Find stations near Pune
             loc_resp = await client.get(
                 f"{OPENAQ_BASE_URL}/locations",
@@ -195,7 +198,10 @@ async def get_air_quality_for_location(lat: float, lon: float,
     headers = {"X-API-Key": OPENAQ_API_KEY} if OPENAQ_API_KEY else {}
 
     try:
-        async with httpx.AsyncClient(timeout=12) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(12.0, connect=5.0),
+            transport=httpx.AsyncHTTPTransport(local_address="0.0.0.0"),
+        ) as client:
             resp = await client.get(
                 f"{OPENAQ_BASE_URL}/locations",
                 params={

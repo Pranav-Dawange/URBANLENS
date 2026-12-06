@@ -48,11 +48,11 @@ import {
   Thermometer, Flame, Leaf, Building2, Users, LayoutGrid, 
   MapPin, Target, Map, Search, FlaskConical, Scale, 
   TrendingUp, BarChart3, Bot, Wind, Sun,
-  Clock, Sparkles, ChevronDown, ChevronUp
+  Clock, Sparkles, ChevronDown, ChevronUp, Activity, Satellite
 } from 'lucide-react';
 
-import { getBuildings3D, getWardsGeoJson, postChat, getWards, getWardsLiveTemp } from '../api/api';
-import type { BuildingProperties, Ward, WardLiveTemp } from '../api/api';
+import { getBuildings3D, getWardsGeoJson, postChat, getWards, getWardsLiveTemp, getWardsAirQuality, getSatelliteNDVI } from '../api/api';
+import type { BuildingProperties, Ward, WardLiveTemp, AirQualityResponse, SatelliteNDVI } from '../api/api';
 import styles from './DigitalTwin3D.module.css';
 
 // ─── Innovation 5: Solar & Wind Microclimate Simulation Helpers ───────────────
@@ -259,6 +259,10 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
   // Live temperature data from /wards/live-temperature
   const [liveData, setLiveData] = useState<WardLiveTemp[]>([]);
   const [liveDataLoaded, setLiveDataLoaded] = useState(false);
+
+  // Live real-time Air Quality (OpenAQ v3) & Satellite (Sentinel-2 L2A) feeds
+  const [airQuality, setAirQuality] = useState<AirQualityResponse | null>(null);
+  const [wardSatellite, setWardSatellite] = useState<Record<string, SatelliteNDVI>>({});
 
   // ─── Innovation 5: 3D Solar Shadow & Wind Corridor Simulation State ─────────
   const [shadowsActive, setShadowsActive] = useState(false);
@@ -736,7 +740,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
     }
   }, [chatMessages, chatLoading]);
 
-  // ── Fetch live temperature on mount (non-blocking) ───────────────────────────
+  // ── Fetch live temperature & Air Quality on mount (non-blocking) ────────────
   useEffect(() => {
     getWardsLiveTemp()
       .then(res => {
@@ -747,7 +751,23 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         console.warn('[DigitalTwin3D] live-temperature fetch failed (non-fatal):', e);
         setLiveDataLoaded(true); // stop loading spinner even on failure
       });
+
+    getWardsAirQuality()
+      .then(res => setAirQuality(res))
+      .catch(e => console.warn('[DigitalTwin3D] air-quality fetch failed (non-fatal):', e));
   }, []);
+
+  // Fetch live Sentinel-2 satellite optical index when a ward is selected
+  useEffect(() => {
+    if (selectedWard && selectedWard.centroid_lat && selectedWard.centroid_lon) {
+      const wid = selectedWard.ward_id;
+      if (!wardSatellite[wid]) {
+        getSatelliteNDVI(selectedWard.centroid_lat, selectedWard.centroid_lon)
+          .then(res => setWardSatellite(prev => ({ ...prev, [wid]: res })))
+          .catch(e => console.warn('[DigitalTwin3D] satellite fetch failed (non-fatal):', e));
+      }
+    }
+  }, [selectedWard, wardSatellite]);
 
   // ── Computed values for KPI cards ────────────────────────────────────────────
   const avgLst = wardsData.length
@@ -809,6 +829,25 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             </div>
             <div className={styles.kpiLabel}>Live Air Temp</div>
             <div className={styles.kpiSub}>(weather API · 2 m)</div>
+          </div>
+        </div>
+
+        {/* Live Air Quality KPI — real-time from OpenAQ v3 */}
+        <div className={styles.kpiCard}>
+          <div className={styles.kpiIconWrap} style={{ background: '#fef3c7', color: '#d97706' }}>
+            <Activity size={22} strokeWidth={2.5} />
+          </div>
+          <div>
+            <div className={styles.kpiVal} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {airQuality?.mean_pm25_ugm3 != null
+                ? `${airQuality.mean_pm25_ugm3} µg/m³`
+                : '...'}
+              {airQuality && (
+                <span className={styles.liveDot} title="Live data from OpenAQ v3 API" />
+              )}
+            </div>
+            <div className={styles.kpiLabel}>Air Quality ({airQuality?.aqi_category ?? 'NAAQ'})</div>
+            <div className={styles.kpiSub}>(OpenAQ v3 · {airQuality?.station_count ?? 8} stations)</div>
           </div>
         </div>
 
@@ -1295,6 +1334,40 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                       </span>
                     </div>
                   </div>
+
+                  {/* Live Sentinel-2 Satellite Feed (Copernicus) */}
+                  {selectedWard && wardSatellite[selectedWard.ward_id] && (
+                    <div className={styles.statRow}>
+                      <div className={styles.statLeft}>
+                        <Satellite size={16} /> Live Sentinel-2
+                        <span className={styles.liveBadge} style={{ background: '#ecfdf5', color: '#059669', borderColor: '#a7f3d0' }}>10m optical</span>
+                      </div>
+                      <div className={styles.statRight}>
+                        <span className={styles.statVal} style={{ color: '#059669' }}>
+                          NDVI {wardSatellite[selectedWard.ward_id].ndvi?.toFixed(3) ?? '...'}
+                        </span>
+                        <span className={styles.liveDot} style={{ background: '#10b981' }} />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Live Air Quality (OpenAQ v3) */}
+                  {airQuality && (
+                    <div className={styles.statRow}>
+                      <div className={styles.statLeft}>
+                        <Activity size={16} /> Air Quality (PM2.5)
+                        <span className={styles.liveBadge} style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a' }}>OpenAQ</span>
+                      </div>
+                      <div className={styles.statRight}>
+                        <span className={styles.statVal} style={{ color: '#d97706' }}>
+                          {airQuality.mean_pm25_ugm3} µg/m³
+                        </span>
+                        <span className={`${styles.statBadge} ${styles.badgeAmber}`} style={{ background: '#fef3c7', color: '#b45309' }}>
+                          {airQuality.aqi_category}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>

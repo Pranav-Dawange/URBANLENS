@@ -84,7 +84,10 @@ async def _get_sh_token() -> Optional[str]:
         return None
 
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(15.0, connect=5.0),
+            transport=httpx.AsyncHTTPTransport(local_address="0.0.0.0"),
+        ) as client:
             resp = await client.post(
                 SH_TOKEN_URL,
                 data={
@@ -197,7 +200,10 @@ function evaluatePixel(samples) {
     }
 
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(30.0, connect=5.0),
+            transport=httpx.AsyncHTTPTransport(local_address="0.0.0.0"),
+        ) as client:
             resp = await client.post(
                 STATS_URL,
                 json=payload,

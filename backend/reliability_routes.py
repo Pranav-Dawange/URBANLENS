@@ -116,13 +116,13 @@ def _load_wards_list() -> List[dict]:
 
 
 @router.get("/summary")
-async def get_reliability_summary():
+def get_reliability_summary():
     """Return honest out-of-fold validation metrics and confidence class thresholds."""
     return _load_summary_dict()
 
 
 @router.get("/map")
-async def get_reliability_map(cell: int = Query(default=150, description="Grid cell size in meters")):
+def get_reliability_map(cell: int = Query(default=150, description="Grid cell size in meters")):
     """
     Return aggregated ~150m grid cells with honest out-of-fold error,
     tree uncertainty (std), and confidence classification.
@@ -137,14 +137,14 @@ async def get_reliability_map(cell: int = Query(default=150, description="Grid c
 
 
 @router.get("/wards")
-async def get_all_ward_reliabilities():
+def get_all_ward_reliabilities():
     """Return reliability metrics for all 15 PMC wards."""
     wards = _load_wards_list()
     return {"total_wards": len(wards), "wards": wards}
 
 
 @router.get("/ward/{ward_id}")
-async def get_ward_reliability(ward_id: str):
+def get_ward_reliability(ward_id: str):
     """Return reliability metrics for a specific PMC ward."""
     slug = ward_id.lower().strip()
     wards = _load_wards_list()

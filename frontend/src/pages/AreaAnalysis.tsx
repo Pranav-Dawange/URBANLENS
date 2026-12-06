@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2, Wind, ShieldCheck } from 'lucide-react';
-import { getWards, getNearest, getExplanation, getWardsLiveTemp, getWardReliability, type Explanation, type WardLiveTemp, type WardReliability } from '../api/api';
+import { Thermometer, Leaf, Building2, Users, Map as MapIcon, Target, Search, Loader2, Wind, ShieldCheck, Activity } from 'lucide-react';
+import { getWards, getNearest, getExplanation, getWardsLiveTemp, getWardReliability, getWardsAirQuality, type Explanation, type WardLiveTemp, type WardReliability, type AirQualityResponse } from '../api/api';
 import { useApi } from '../hooks/useApi';
 import styles from './Page.module.css';
 
@@ -65,6 +65,7 @@ export default function AreaAnalysis() {
   // Live temperature state
   const [liveTemps, setLiveTemps] = useState<WardLiveTemp[]>([]);
   const [liveTempLoaded, setLiveTempLoaded] = useState(false);
+  const [airQuality, setAirQuality] = useState<AirQualityResponse | null>(null);
 
   // Model reliability state for selected ward
   const [wardReliability, setWardReliability] = useState<WardReliability | null>(null);
@@ -75,6 +76,10 @@ export default function AreaAnalysis() {
     getWardsLiveTemp()
       .then(res => { setLiveTemps(res.wards); setLiveTempLoaded(true); })
       .catch(() => setLiveTempLoaded(true));
+
+    getWardsAirQuality()
+      .then(res => setAirQuality(res))
+      .catch(() => {});
   }, [fetchWards]);
 
   // Fetch ward reliability when ward changes
@@ -192,6 +197,25 @@ export default function AreaAnalysis() {
                       : '...'}
                     {liveTempLoaded && selectedLiveTemp !== null && (
                       <span className={styles.liveDot} />
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              {/* Live Air Quality — real-time from OpenAQ v3 */}
+              <div className={styles.kpiItem} style={{ border: '1px solid #fef08a', background: 'rgba(254,249,195,0.4)' }}>
+                <Activity size={18} color="#d97706" />
+                <div className={styles.kpiText}>
+                  <span className={styles.kpiLabel} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    Air Quality (OpenAQ)
+                    <span className={styles.liveBadge} style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a' }}>LIVE</span>
+                  </span>
+                  <span className={styles.kpiValue} style={{ color: '#d97706', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {airQuality?.mean_pm25_ugm3 != null
+                      ? `${airQuality.mean_pm25_ugm3} µg/m³`
+                      : '...'}
+                    {airQuality && (
+                      <span className={styles.liveDot} style={{ background: '#f59e0b' }} />
                     )}
                   </span>
                 </div>

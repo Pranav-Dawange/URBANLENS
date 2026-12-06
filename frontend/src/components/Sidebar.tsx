@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Globe, Map, Flame, Scale, FlaskConical, Landmark, Bot, LogOut, UserCircle2, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, Globe, Map, Scale, FlaskConical, Landmark, Bot, LogOut, UserCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import styles from './Sidebar.module.css';
 
@@ -58,22 +58,6 @@ export default function Sidebar() {
           >
             <Map size={18} className={styles.icon} />
             <span>Ward Area Analysis</span>
-          </NavLink>
-
-          <NavLink
-            to="/heat-hotspots"
-            className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
-          >
-            <Flame size={18} className={styles.icon} />
-            <span>Heat Hotspots Registry</span>
-          </NavLink>
-
-          <NavLink
-            to="/model-reliability"
-            className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
-          >
-            <ShieldCheck size={18} className={styles.icon} />
-            <span>Model Reliability</span>
           </NavLink>
 
           <div className={styles.sectionHeader}>DECISION SUPPORT (DSS)</div>

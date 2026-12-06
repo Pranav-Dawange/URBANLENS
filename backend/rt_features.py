@@ -91,7 +91,10 @@ async def get_live_atmospheric_data(lat: float, lon: float) -> dict:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=12) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(12.0, connect=5.0),
+            transport=httpx.AsyncHTTPTransport(local_address="0.0.0.0"),
+        ) as client:
             resp = await client.get(OPEN_METEO_BASE, params=params)
             resp.raise_for_status()
             data = resp.json()

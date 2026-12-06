@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, Component, type ReactNode } from 'react';
 import { Loader2, Beaker, Leaf, Building2, Calculator, RefreshCw, AlertTriangle } from 'lucide-react';
 import { getWards, getNearest, simulate, type SimulationResult } from '../api/api';
 import { useApi } from '../hooks/useApi';
@@ -79,6 +79,7 @@ export default function WhatIfSimulation() {
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
   const [nearestLocId, setNearestLocId] = useState<number | null>(null);
+  const simSeqRef = useRef(0);
 
   useEffect(() => {
     fetchWards();
@@ -88,7 +89,9 @@ export default function WhatIfSimulation() {
   // Uses pre-computed centroid_lon/centroid_lat from /wards API (DB-side).
   // Falls back to a Pune PMC centroid if the ward's centroid is somehow absent.
   useEffect(() => {
+    let cancelled = false;
     async function resolveLocation() {
+      simSeqRef.current += 1;
       setSimResult(null);
       setNearestLocId(null);
       setSimError(null);
@@ -106,18 +109,24 @@ export default function WhatIfSimulation() {
 
       try {
         const nearest = await getNearest(lon, lat);
-        setNearestLocId(nearest.location_id);
+        if (!cancelled) {
+          setNearestLocId(nearest.location_id);
+        }
       } catch (err) {
-        setSimError(err instanceof Error ? err.message : 'Failed to resolve location for simulation');
+        if (!cancelled) {
+          setSimError(err instanceof Error ? err.message : 'Failed to resolve location for simulation');
+        }
       }
     }
     
     resolveLocation();
+    return () => { cancelled = true; };
   }, [selectedWardId, wardsData]);
 
   const handleSimulate = async () => {
     if (nearestLocId === null) return;
-    
+
+    const reqId = ++simSeqRef.current;
     setSimLoading(true);
     setSimError(null);
     try {
@@ -134,6 +143,8 @@ export default function WhatIfSimulation() {
         changes
       });
 
+      if (reqId !== simSeqRef.current) return;
+
       // Guard: if backend ever returns an unexpected shape, surface it clearly
       if (typeof res.baseline_LST_C !== 'number' || typeof res.simulated_LST_C !== 'number') {
         throw new Error('Unexpected response from /simulate — missing LST values.');
@@ -141,6 +152,7 @@ export default function WhatIfSimulation() {
 
       setSimResult(res);
     } catch (err: unknown) {
+      if (reqId !== simSeqRef.current) return;
       let message = 'Simulation failed';
       if (err instanceof Error) {
         message = err.message;
@@ -151,7 +163,9 @@ export default function WhatIfSimulation() {
       }
       setSimError(message);
     } finally {
-      setSimLoading(false);
+      if (reqId === simSeqRef.current) {
+        setSimLoading(false);
+      }
     }
   };
 
@@ -292,36 +306,53 @@ export default function WhatIfSimulation() {
               </div>
             ) : simResult ? (
               <div className={styles.simResultsData}>
-                
+
+                {(Math.abs(ndviDelta - (simResult.changes?.NDVI ?? 0)) > 1e-6 ||
+                  Math.abs(ndbiDelta - (simResult.changes?.NDBI ?? 0)) > 1e-6) && (
+                  <div style={{
+                    background: '#fffbeb',
+                    border: '1px solid #fcd34d',
+                    color: '#92400e',
+                    borderRadius: '8px',
+                    padding: '0.6rem 0.85rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 500,
+                  }}>
+                    Slider selection changed ({ndviDelta >= 0 ? '+' : ''}{ndviDelta.toFixed(2)} NDVI, {ndbiDelta >= 0 ? '+' : ''}{ndbiDelta.toFixed(2)} NDBI). Click <strong>Run Simulation</strong> to evaluate the latest parameters.
+                  </div>
+                )}
+
                 <div className={styles.simResultsGrid}>
                   <div className={styles.simResultBox}>
                     <div className={styles.simResultLabel}>Baseline LST</div>
-                    <div className={styles.simResultValue} style={{ color: '#475569' }}>
+                    <div className={styles.simResultValue} style={{ color: '#475569' }} title={`Exact: ${simResult.baseline_LST_C.toFixed(4)} °C`}>
                       {simResult.baseline_LST_C.toFixed(2)} °C
                     </div>
                   </div>
                   
                   <div className={styles.simResultBox}>
                     <div className={styles.simResultLabel}>Simulated LST</div>
-                    <div className={styles.simResultValue} style={{ color: '#0f172a' }}>
+                    <div className={styles.simResultValue} style={{ color: '#0f172a' }} title={`Exact: ${simResult.simulated_LST_C.toFixed(4)} °C`}>
                       {simResult.simulated_LST_C.toFixed(2)} °C
                     </div>
                   </div>
                 </div>
 
                 <div className={styles.simDeltaBox} style={{ background: simResult.change_C > 0 ? '#fef2f2' : (simResult.change_C < 0 ? '#ecfdf5' : '#f8fafc'), borderColor: simResult.change_C > 0 ? '#fecaca' : (simResult.change_C < 0 ? '#a7f3d0' : '#e2e8f0') }}>
-                  <div className={styles.simResultLabel}>Net Change in LST</div>
-                  <div className={styles.simResultValue} style={{ color: simResult.change_C > 0 ? '#dc2626' : (simResult.change_C < 0 ? '#059669' : '#64748b'), fontSize: '2rem' }}>
-                    {simResult.change_C > 0 ? '+' : ''}{simResult.change_C.toFixed(2)}
-                    {simResult.change_std_C != null ? ` ± ${simResult.change_std_C.toFixed(2)}` : ''} °C
+                  <div className={styles.simResultLabel}>Predicted Temperature Change (Ensemble Mean)</div>
+                  <div className={styles.simResultValue} style={{ color: simResult.change_C > 0 ? '#dc2626' : (simResult.change_C < 0 ? '#059669' : '#64748b'), fontSize: '2rem' }} title={`Exact: ${simResult.change_C.toFixed(4)} °C`}>
+                    {simResult.change_C > 0 ? '+' : ''}{simResult.change_C.toFixed(2)} °C
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '0.5rem' }}>
-                    {simResult.change_C > 0 ? 'Warming Effect projected' : (simResult.change_C < 0 ? 'Cooling Effect projected' : 'No significant thermal change projected')}
-                    {simResult.change_std_C != null && (
-                      <span style={{ display: 'block', fontSize: '0.78rem', color: '#94a3b8', marginTop: '0.2rem' }}>
-                        Ensemble disagreement: ±{simResult.change_std_C.toFixed(2)}°C across 100 decision trees
-                      </span>
-                    )}
+                  <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: '0.45rem', fontWeight: 500 }}>
+                    {simResult.change_C <= -0.1
+                      ? `Cooling Effect projected (${Math.abs(simResult.change_C).toFixed(2)} °C reduction in surface temperature)`
+                      : simResult.change_C < 0
+                      ? 'Minor Cooling Effect projected (near-neutral thermal shift)'
+                      : simResult.change_C >= 0.1
+                      ? `Warming Effect projected (+${simResult.change_C.toFixed(2)} °C increase in surface temperature)`
+                      : simResult.change_C > 0
+                      ? 'Minor Warming Effect projected (near-neutral thermal shift)'
+                      : 'No net thermal change projected'}
                   </div>
                 </div>
 

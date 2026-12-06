@@ -87,26 +87,22 @@ export interface Explanation {
 export interface SimulationRequest {
   location_id: number;
   changes: Record<string, number>;
+  affect_neighbours?: boolean;
 }
 
 export interface SimulationResult {
   baseline_LST_C: number;
   simulated_LST_C: number;
   change_C: number;
-  /** Uncertainty in change (+- std in deg C) */
+  /** Standard deviation of per-tree deltas across the 100 RF trees (deg C; not a confidence interval) */
   change_std_C?: number;
+  /** Percentage (0-100) of the 100 trees agreeing on the direction of change */
+  tree_agreement_pct?: number;
+  affect_neighbours?: boolean;
   /** Delta changes that were applied (keyed by feature name, e.g. "NDVI") */
   changes: Record<string, number>;
   disclaimer?: string;
   top_contributors_after_change?: { feature: string; contribution: number }[];
-}
-
-export interface Hotspot {
-  location_id: number;
-  longitude: number;
-  latitude: number;
-  predicted_lst: number;
-  rank: number;
 }
 
 export interface ChatRequest {
@@ -196,11 +192,6 @@ export async function getExplanation(locationId: number): Promise<Explanation> {
 
 export async function simulate(payload: SimulationRequest): Promise<SimulationResult> {
   const res = await apiClient.post<SimulationResult>('/simulate', payload);
-  return res.data;
-}
-
-export async function getHotspots(): Promise<Hotspot[]> {
-  const res = await apiClient.get<Hotspot[]>('/hotspots');
   return res.data;
 }
 
@@ -466,59 +457,7 @@ export async function solveBudgetOptimization(
   return res.data;
 }
 
-// ─── Model Reliability Map Types & Endpoints ─────────────────────────────────
-
-export interface ReliabilityCell {
-  cell_lat: number;
-  cell_lon: number;
-  mean_residual: number;
-  mean_abs_error: number;
-  mean_std: number;
-  confidence_class: 'High' | 'Medium' | 'Low' | string;
-  pixel_count: number;
-}
-
-export interface ReliabilityMapResponse {
-  cell_size_meters: number;
-  total_cells: number;
-  cells: ReliabilityCell[];
-}
-
-export interface ReliabilityThresholds {
-  metric: string;
-  unit: string;
-  high_threshold: number;
-  medium_threshold: number;
-  min_std?: number;
-  max_std?: number;
-  mean_std?: number;
-  median_std?: number;
-}
-
-export interface ReliabilityTertile {
-  class: 'High' | 'Medium' | 'Low' | string;
-  threshold_label: string;
-  min_std?: number;
-  max_std?: number;
-  mean_std: number;
-  mean_abs_error: number;
-  pixel_count?: number;
-  pct_pixels: number;
-}
-
-export interface ReliabilitySummary {
-  dataset_total_pixels: number;
-  oof_rmse: number;
-  oof_mae: number;
-  pct_within_1c: number;
-  pct_within_2c: number;
-  spearman_correlation: number;
-  spearman_pvalue: number;
-  confidence_thresholds: ReliabilityThresholds;
-  tertiles: ReliabilityTertile[];
-  model_config?: Record<string, unknown>;
-  computed_at?: string;
-}
+// ─── Ward Reliability Types & Endpoint ────────────────────────────────────────
 
 export interface WardReliability {
   ward_id: string;
@@ -527,30 +466,6 @@ export interface WardReliability {
   mean_abs_error: number;
   mean_uncertainty: number;
   reliability_class: 'High' | 'Medium' | 'Low' | string;
-}
-
-/**
- * Fetch overall out-of-fold validation metrics and confidence thresholds.
- */
-export async function getReliabilitySummary(): Promise<ReliabilitySummary> {
-  const res = await apiClient.get<ReliabilitySummary>('/reliability/summary');
-  return res.data;
-}
-
-/**
- * Fetch ~150m aggregated grid cells for the Leaflet Model Reliability Map.
- */
-export async function getReliabilityMap(cell: number = 150): Promise<ReliabilityMapResponse> {
-  const res = await apiClient.get<ReliabilityMapResponse>(`/reliability/map?cell=${cell}`);
-  return res.data;
-}
-
-/**
- * Fetch reliability metrics for all 15 PMC wards.
- */
-export async function getAllWardReliabilities(): Promise<{ total_wards: number; wards: WardReliability[] }> {
-  const res = await apiClient.get<{ total_wards: number; wards: WardReliability[] }>('/reliability/wards');
-  return res.data;
 }
 
 /**
@@ -604,13 +519,6 @@ export interface RealtimePrediction {
   live_satellite: LiveSatellite;
   total_latency_s: number;
   data_note: string;
-}
-
-export interface RealtimeHotspot extends Hotspot {
-  predicted_lst_realtime: number;
-  lst_adjustment_c: number;
-  rank_realtime: number;
-  atmosphere_source: string;
 }
 
 export interface AirQualityReading {
@@ -672,14 +580,6 @@ export interface ModisStats {
  */
 export async function getRealtimePrediction(locationId: number): Promise<RealtimePrediction> {
   const res = await apiClient.get<RealtimePrediction>(`/predict/realtime/${locationId}`);
-  return res.data;
-}
-
-/**
- * Get real-time re-ranked hotspots using today's atmospheric conditions.
- */
-export async function getRealtimeHotspots(limit = 20): Promise<RealtimeHotspot[]> {
-  const res = await apiClient.get<RealtimeHotspot[]>(`/hotspots/realtime?limit=${limit}`);
   return res.data;
 }
 

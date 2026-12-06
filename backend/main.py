@@ -80,6 +80,7 @@ _rt_hotspot_cache: dict = {"data": None, "expires_at": 0.0}
 class SimulationRequest(BaseModel):
     location_id: int
     changes: dict
+    affect_neighbours: bool = True
 
 class ChatRequest(BaseModel):
     message: str
@@ -265,6 +266,17 @@ async def startup_event():
     dbu._get_model()
     print("Model preloaded successfully.")
 
+    # Preload SHAP TreeExplainer in a background thread so /simulate & /explain
+    # are immediately fast without delaying server readiness.
+    async def _explainer_warmup():
+        try:
+            await asyncio.to_thread(dbu._get_explainer)
+            print("SHAP explainer preloaded successfully.")
+        except Exception as exc:
+            print(f"[WARN] SHAP explainer preload failed: {exc}")
+
+    asyncio.ensure_future(_explainer_warmup())
+
     # Warm up Ollama in the background — fire-and-forget so startup never blocks.
     # llama3.2 can take 30-60 s to load into RAM on first use; running this as a
     # background task means the server is immediately ready for all other routes.
@@ -285,7 +297,7 @@ async def startup_event():
 _startup_time = __import__('time').time()
 
 @app.get("/health")
-async def health():
+def health():
     """
     Lightweight connectivity check for the frontend.
     Returns HTTP 200 with JSON payload confirming the backend is up.
@@ -297,11 +309,11 @@ async def health():
     }
 
 @app.get("/")
-async def root():
+def root():
     return RedirectResponse(url="/docs")
 
 @app.get("/nearest")
-async def get_nearest(lon: float = Query(...), lat: float = Query(...)):
+def get_nearest(lon: float = Query(...), lat: float = Query(...)):
     t0 = time.time()
     loc = dbu.get_nearest_location(lon, lat)
     t_db = time.time() - t0
@@ -314,7 +326,7 @@ async def get_nearest(lon: float = Query(...), lat: float = Query(...)):
     return loc
 
 @app.get("/predict/{location_id}")
-async def predict_location(location_id: int):
+def predict_location(location_id: int):
     t0 = time.time()
     try:
         prediction = dbu.get_prediction(location_id)
@@ -335,7 +347,7 @@ async def predict_location(location_id: int):
         raise HTTPException(status_code=404, detail=str(e))
 
 @app.get("/explain/{location_id}")
-async def explain_location(location_id: int):
+def explain_location(location_id: int):
     try:
         explanation = dbu.get_explanation(location_id)
         return explanation
@@ -343,40 +355,39 @@ async def explain_location(location_id: int):
         raise HTTPException(status_code=404, detail=str(e))
 
 @app.post("/simulate")
-async def simulate(req: SimulationRequest):
-    # 1. Fetch the raw location to build the base feature row
-    loc_resp = (
-        dbu._supabase.table("locations")
-        .select("id, longitude, latitude, ndvi, ndbi, ndwi, elevation, slope, population, landcover, actual_lst")
-        .eq("id", req.location_id)
-        .limit(1)
-        .execute()
-    )
-    if not loc_resp.data:
-        raise HTTPException(status_code=404, detail=f"Location {req.location_id} not found.")
-    
-    loc = dbu._row_to_loc_dict(loc_resp.data[0])
-    
-    # 2. Reconstruct features
-    base_feature_row = dbu._build_feature_row(loc)
-    
-    # 3. Get the model and explainer
+def simulate(req: SimulationRequest):
+    # 1. Fetch the raw location + k=16 spatial neighbours once
+    try:
+        loc, neighbour_rows, dists = dbu.get_location_context(req.location_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+    # 2. Get the model and explainer
     model, _ = dbu._get_model()
     explainer = dbu._get_explainer()
-    
-    # 4. Simulate the scenario
+
+    # 3. Simulate via the shared feature-generation pipeline
     try:
-        result = sim.simulate_scenario(base_feature_row, req.changes, model, explainer)
+        result = sim.simulate_from_context(
+            loc,
+            neighbour_rows,
+            dists,
+            dbu.build_feature_row,
+            req.changes,
+            model,
+            explainer,
+            affect_neighbours=req.affect_neighbours,
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    
-    # 5. Log it to the database
+
+    # 4. Log it to the database
     dbu.log_simulation(req.location_id, req.changes, result)
-    
+
     return result
 
 @app.get("/hotspots")
-async def get_hotspots():
+def get_hotspots():
     t0 = time.time()
     if "hotspots" in hotspots_cache:
         t_cache = time.time() - t0
@@ -408,7 +419,7 @@ async def get_hotspots():
 # -----------------------------------------------------------------------
 
 @app.get("/wards")
-async def get_wards():
+def get_wards():
     """
     Return all PMC administrative wards sorted by environmental
     heat-vulnerability priority score (descending).
@@ -482,7 +493,7 @@ _live_temp_endpoint_cache: dict = {}   # {"data": [...], "expires_at": datetime}
 
 
 @app.get("/wards/live-temperature")
-async def get_wards_live_temperature():
+def get_wards_live_temperature():
     """
     Return all 15 PMC administrative wards with BOTH:
       - live_air_temperature_c  : Real-time 2m air temperature from Open-Meteo
@@ -601,7 +612,7 @@ async def get_wards_live_temperature():
 
 
 @app.post("/wards/live-temperature/cache/invalidate")
-async def invalidate_live_temp_cache():
+def invalidate_live_temp_cache():
     """
     Invalidate BOTH the 10-minute per-ward live temperature cache
     (inside db_utils) AND the 60-second endpoint response cache.
@@ -675,7 +686,7 @@ def _load_ward_geometries() -> list[dict]:
 
 
 @app.get("/wards/locate")
-async def locate_ward(
+def locate_ward(
     lon: float = Query(..., description="Longitude of the point (WGS-84, e.g. 73.85)"),
     lat: float = Query(..., description="Latitude of the point (WGS-84, e.g. 18.52)"),
 ):
@@ -770,7 +781,7 @@ _wards_geojson_cache: dict = {}  # { "data": ..., "expires_at": datetime }
 
 
 @app.get("/wards/geojson")
-async def get_wards_geojson():
+def get_wards_geojson():
     """
     Return the PMC ward boundary GeoJSON enriched with aggregate statistics.
 
@@ -848,8 +859,22 @@ async def get_wards_geojson():
     return geojson
 
 
+# Registered BEFORE /wards/{ward_id} so FastAPI does not match 'air-quality' as a ward_id parameter
+@app.get("/wards/air-quality")
+async def get_wards_air_quality():
+    """
+    Returns real-time air quality data for Pune from OpenAQ v3 API.
+    Includes city-wide aggregates + per-station breakdown.
+    Data: PM2.5, PM10, NO2, AQI category (India NAAQ standards).
+    """
+    t0 = time.time()
+    result = await aq_module.get_pune_air_quality()
+    result["total_latency_s"] = round(time.time() - t0, 3)
+    return result
+
+
 @app.get("/wards/{ward_id}")
-async def get_ward(ward_id: str):
+def get_ward(ward_id: str):
     """
     Return the heat-vulnerability summary for a single PMC administrative ward.
 
@@ -878,7 +903,7 @@ async def get_ward(ward_id: str):
 
 
 @app.post("/wards/cache/invalidate")
-async def invalidate_wards_cache():
+def invalidate_wards_cache():
     """
     Invalidate the in-memory ward summary cache.
 
@@ -909,7 +934,7 @@ async def invalidate_wards_cache():
 # -----------------------------------------------------------------------
 
 @app.get("/map-data")
-async def get_map_data(
+def get_map_data(
     target_points: int = Query(
         default=11000,
         ge=1000,
@@ -1024,7 +1049,7 @@ _BUILDINGS_3D_PATH = os.path.join(
 
 
 @app.get("/buildings-3d")
-async def get_buildings_3d(
+def get_buildings_3d(
     limit: int = Query(
         default=BUILDINGS_3D_LIMIT,
         ge=1,
@@ -1364,24 +1389,20 @@ async def chat(req: ChatRequest):
             # Ensure all change values are floats
             changes = {k: float(v) for k, v in changes.items()}
 
-            # Fetch the full raw location row to build feature vector
-            loc_resp = (
-                dbu._supabase.table("locations")
-                .select(
-                    "id, longitude, latitude, ndvi, ndbi, ndwi, "
-                    "elevation, slope, population, landcover, actual_lst"
-                )
-                .eq("id", loc_id)
-                .limit(1)
-                .execute()
-            )
-            if not loc_resp.data:
+            try:
+                raw_loc, neighbour_rows, dists = dbu.get_location_context(loc_id)
+            except ValueError:
                 return {"error": f"location_id={loc_id} not found"}
 
-            raw_loc          = dbu._row_to_loc_dict(loc_resp.data[0])
-            base_feature_row = dbu._build_feature_row(raw_loc)
-            model, _         = dbu._get_model()
-            result           = sim.simulate_scenario(base_feature_row, changes, model)
+            model, _ = dbu._get_model()
+            result = sim.simulate_from_context(
+                raw_loc,
+                neighbour_rows,
+                dists,
+                dbu.build_feature_row,
+                changes,
+                model,
+            )
 
             # Persist simulation to the database
             dbu.log_simulation(loc_id, changes, result)
@@ -1597,13 +1618,14 @@ async def predict_realtime(location_id: int):
     """
     t0 = time.time()
 
-    # --- 1. Get base static prediction (existing path, unmodified) ---
-    prediction = dbu.get_prediction(location_id)
+    # --- 1. Get base static prediction (offloaded so event loop stays responsive) ---
+    prediction = await asyncio.to_thread(dbu.get_prediction, location_id)
     if not prediction:
         raise HTTPException(status_code=404, detail=f"Location {location_id} not found.")
 
     # --- 2. Get location coordinates for API calls ---
-    loc = dbu.get_nearest_location(
+    loc = await asyncio.to_thread(
+        dbu.get_nearest_location,
         prediction.get("longitude", 73.8567),
         prediction.get("latitude", 18.5204),
     )
@@ -1626,7 +1648,7 @@ async def predict_realtime(location_id: int):
     rt_lst     = round(base_lst + lst_adj, 2)
 
     # --- 5. Reliability info (existing) ---
-    rel_info = get_location_reliability_info(location_id)
+    rel_info = await asyncio.to_thread(get_location_reliability_info, location_id)
 
     total_latency = round(time.time() - t0, 3)
 
@@ -1697,7 +1719,7 @@ async def get_hotspots_realtime(limit: int = Query(default=20, le=100)):
         return cached[:limit]
 
     # Fetch base top-100 static hotspots
-    base_hotspots = dbu.get_hotspots(100)
+    base_hotspots = await asyncio.to_thread(dbu.get_hotspots, 100)
     if not base_hotspots:
         return []
 
@@ -1793,7 +1815,7 @@ async def get_satellite_ndvi(lat: float = Query(...), lon: float = Query(...)):
 #    City-wide NDVI/EVI summary from local MODIS HDF4 tiles
 # --------------------------------------------------------------------------
 @app.get("/satellite/modis-stats")
-async def get_modis_city_stats():
+def get_modis_city_stats():
     """
     Returns MODIS MYD13A1 vegetation statistics for the entire Pune PMC region.
     Computed from two local HDF4 tiles (h24v07 + h25v07) covering Pune.
@@ -1860,7 +1882,7 @@ async def live_map_websocket(websocket: WebSocket):
 #    Manual cache flush for all real-time data
 # --------------------------------------------------------------------------
 @app.post("/realtime/cache/invalidate")
-async def invalidate_realtime_caches():
+def invalidate_realtime_caches():
     """
     Clears all real-time feature caches (atmospheric, satellite, air quality).
     Forces fresh API calls on the next request. Useful for testing.
