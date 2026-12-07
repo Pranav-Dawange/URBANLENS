@@ -604,9 +604,10 @@ def get_wards_live_temperature():
         "total_latency_s":  round(time.time() - t0, 3),
     }
 
-    # Cache the full response for 60 seconds
-    _live_temp_endpoint_cache["data"]       = response
-    _live_temp_endpoint_cache["expires_at"] = now + _dt.timedelta(seconds=60)
+    # Cache the full response for 60 seconds only when live readings succeeded
+    if live_count > 0:
+        _live_temp_endpoint_cache["data"]       = response
+        _live_temp_endpoint_cache["expires_at"] = now + _dt.timedelta(seconds=60)
 
     return response
 

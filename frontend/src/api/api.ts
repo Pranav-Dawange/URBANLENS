@@ -476,6 +476,14 @@ export async function getWardReliability(wardId: string): Promise<WardReliabilit
   return res.data;
 }
 
+/**
+ * Fetch reliability metrics for all 15 PMC wards (for fast lookup / fallback).
+ */
+export async function getAllWardReliabilities(): Promise<WardReliability[]> {
+  const res = await apiClient.get<{ total_wards: number; wards: WardReliability[] }>('/reliability/wards');
+  return res.data.wards ?? [];
+}
+
 
 // =============================================================================
 // REAL-TIME TYPES & ENDPOINTS  (additive – nothing above changed)

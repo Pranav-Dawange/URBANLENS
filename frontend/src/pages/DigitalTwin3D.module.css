@@ -439,6 +439,51 @@
   text-transform: uppercase;
 }
 
+/* Air Quality (PM2.5) responsive flex layout — prevents badge/unit overlap */
+.airQualityRow {
+  gap: 0.45rem 0.75rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.airQualityLeft {
+  flex: 1 1 105px;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.45rem;
+}
+
+.airQualityLabel {
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.airQualitySourceBadge {
+  margin-left: 0 !important;
+  flex-shrink: 0;
+}
+
+.airQualityRight {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.airQualityVal {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.airQualityStatusBadge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .badgeRed {
   background: #fee2e2;
   color: #dc2626;
@@ -529,6 +574,88 @@
 .btnOutline:hover {
   background: #f1f5f9;
   border-color: #94a3b8;
+}
+
+/* Global Modernized Action Buttons ("Why is it hot?" & "What-if Simulation") */
+.btnWhyHot,
+.btnWhatIfSim {
+  flex: 1 1 auto;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0.56rem 0.78rem;
+  border-radius: 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease, opacity 0.2s ease;
+}
+
+.actionBtnIcon {
+  flex-shrink: 0;
+}
+
+.btnWhyHot {
+  background: linear-gradient(135deg, #0EA5E9 0%, #2563EB 100%);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+.btnWhyHot .actionBtnIcon {
+  color: #E0F2FE;
+}
+
+.btnWhyHot:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.36);
+}
+
+.btnWhyHot:active:not(:disabled) {
+  transform: translateY(0);
+  filter: brightness(0.96);
+}
+
+.btnWhyHot:focus-visible {
+  outline: 2px solid #7DD3FC;
+  outline-offset: 2px;
+}
+
+.btnWhatIfSim {
+  background: linear-gradient(135deg, #10B981 0%, #0D9488 100%);
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28);
+}
+
+.btnWhatIfSim .actionBtnIcon {
+  color: #ECFDF5;
+}
+
+.btnWhatIfSim:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.36);
+}
+
+.btnWhatIfSim:active:not(:disabled) {
+  transform: translateY(0);
+  filter: brightness(0.96);
+}
+
+.btnWhatIfSim:focus-visible {
+  outline: 2px solid #5EEAD4;
+  outline-offset: 2px;
+}
+
+.btnWhyHot:disabled,
+.btnWhatIfSim:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 /* ── Bottom Analytics Grid ───────────────────────────────────────────────── */
@@ -1167,5 +1294,872 @@
 .windZoneFlyBtn:hover {
   background: #0284c7;
   color: #ffffff;
+}
+
+/* ── Shared Helper Classes (preserve fullscreen look, themeable in dark) ─── */
+.kpiCardTop {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+}
+
+.kpiContent {
+  min-width: 0;
+  flex: 1;
+}
+
+.kpiUnit {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: inherit;
+}
+
+.liveNoteBox {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  line-height: 1.4;
+  padding: 0.25rem 0 0.5rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.sentinelBadge {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.openaqBadge {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.emptyInspector {
+  color: #94a3b8;
+  font-size: 0.82rem;
+  padding: 1rem 0;
+}
+
+.tabDetailList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 0.78rem;
+  color: #334155;
+}
+
+.tabDetailHeading {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.tabDetailRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  color: #334155;
+}
+
+.tableScrollWrap {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 280px;
+}
+
+.tableEmptyCell {
+  text-align: center;
+  color: #94a3b8;
+  padding: 1rem;
+}
+
+.donutCenterText {
+  fill: #0f172a;
+}
+
+.chartGridLine {
+  stroke: #f1f5f9;
+}
+
+.chartAxisLine {
+  stroke: #cbd5e1;
+}
+
+.chartAxisText {
+  fill: #94a3b8;
+}
+
+.chartGroupLabel {
+  fill: #64748b;
+}
+
+.barLegend {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.7rem;
+  justify-content: center;
+  color: #475569;
+  flex-wrap: wrap;
+}
+
+.barLegendItem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.barLegendDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.chatHistory {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  min-height: 0;
+  max-height: 150px;
+}
+
+.chatBubble {
+  max-width: 88%;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.chatBubbleUser {
+  align-self: flex-end;
+  border-radius: 10px 10px 2px 10px;
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.chatBubbleAi {
+  align-self: flex-start;
+  border-radius: 10px 10px 10px 2px;
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.chatThinking {
+  align-self: flex-start;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  padding: 0.35rem 0.75rem;
+}
+
+.modalExplainDesc {
+  color: #475569;
+  line-height: 1.5;
+}
+
+.modalBarRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.modalBarTrack {
+  height: 8px;
+  border-radius: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.modalRecBox {
+  background: #f0fdf4;
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 0.8rem;
+}
+
+.modalSimResultBox {
+  background: #ecfdf5;
+  padding: 0.85rem;
+  border-radius: 8px;
+  border: 1px solid #a7f3d0;
+}
+
+.modalSimBaseline {
+  font-size: 0.82rem;
+  color: #065f46;
+}
+
+.modalSimProjected {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #047857;
+  margin-top: 4px;
+}
+
+/* ============================================================================
+   MASTER OVERVIEW DARK NAVY THEME (Scoped strictly to mode === 'overview' /)
+   ============================================================================ */
+.masterOverviewDark {
+  background: #080F1E;
+  color: #F1F5F9;
+  padding: 1rem 1.35rem 2rem;
+  gap: 1rem;
+}
+
+/* ── 1. KPI Cards: 4 cols x 2 rows on Desktop ───────────────────────────── */
+.masterOverviewDark .topMetricsRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+  width: 100%;
+}
+
+.masterOverviewDark .kpiCard {
+  background: #111D31;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #263650;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.45rem;
+  min-height: 102px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.masterOverviewDark .kpiCard:hover {
+  transform: none;
+  box-shadow: none;
+  background: #15233A;
+  border-color: #33486B;
+}
+
+.masterOverviewDark .kpiCardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.masterOverviewDark .kpiIconWrap {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  order: 2;
+}
+
+.masterOverviewDark .kpiLabel {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #94A3B8;
+  text-transform: uppercase;
+  margin-top: 0;
+  line-height: 1.3;
+  order: 1;
+}
+
+.masterOverviewDark .kpiVal {
+  font-size: 1.32rem;
+  font-weight: 700;
+  color: #F1F5F9;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.masterOverviewDark .kpiUnit {
+  font-size: 0.72rem;
+  color: #94A3B8;
+  font-weight: 500;
+}
+
+.masterOverviewDark .kpiSub {
+  font-size: 0.68rem;
+  color: #64748B;
+  line-height: 1.3;
+}
+
+/* ── 2. Main Split: Digital Twin (71%) + Ward Inspector (29%) ───────────── */
+.masterOverviewDark .mainSplit {
+  grid-template-columns: minmax(0, 2.45fr) minmax(320px, 1fr);
+  gap: 1rem;
+  height: 575px;
+  align-items: stretch;
+}
+
+.masterOverviewDark .viewportCard {
+  background: #0B1324;
+  border: 1px solid #263650;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* Right Inspector Card */
+.masterOverviewDark .inspectorCard {
+  background: #111D31;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #263650;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.masterOverviewDark .inspectorBanner {
+  height: auto;
+  min-height: 68px;
+  background: #132238;
+  border-bottom: 1px solid #263650;
+  padding: 0.85rem 1rem;
+  align-items: center;
+}
+
+.masterOverviewDark .bannerSkyline {
+  display: none;
+}
+
+.masterOverviewDark .locName {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .locName svg {
+  color: #38BDF8;
+}
+
+.masterOverviewDark .locSub {
+  font-size: 0.7rem;
+  color: #94A3B8;
+  margin-top: 2px;
+}
+
+.masterOverviewDark .tabRow {
+  background: #0D1729;
+  border-bottom: 1px solid #263650;
+  padding: 0;
+}
+
+.masterOverviewDark .tabBtn {
+  flex: 1;
+  text-align: center;
+  padding: 0.6rem 0.5rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.masterOverviewDark .tabBtn:hover {
+  color: #CBD5E1;
+}
+
+.masterOverviewDark .tabBtnActive {
+  color: #38BDF8;
+  border-bottom-color: #38BDF8;
+  background: transparent;
+}
+
+.masterOverviewDark .inspectorBody {
+  padding: 0.75rem 1rem;
+  gap: 0.35rem;
+  background: #111D31;
+}
+
+.masterOverviewDark .statRow {
+  padding: 0.45rem 0;
+  border-bottom: 1px dashed #1E2E48;
+}
+
+.masterOverviewDark .statLeft {
+  font-size: 0.76rem;
+  color: #94A3B8;
+}
+
+.masterOverviewDark .statLeft svg {
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.masterOverviewDark .statVal {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .statBadge {
+  font-size: 0.62rem;
+  padding: 0.14rem 0.42rem;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+
+.masterOverviewDark .badgeRed {
+  background: rgba(239, 68, 68, 0.16);
+  color: #F87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.masterOverviewDark .badgeAmber {
+  background: rgba(245, 158, 11, 0.16);
+  color: #FBBF24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.masterOverviewDark .badgeGreen {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.masterOverviewDark .liveBadge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  font-size: 0.58rem;
+  padding: 1px 5px;
+}
+
+.masterOverviewDark .sentinelBadge {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.masterOverviewDark .openaqBadge {
+  background: rgba(245, 158, 11, 0.14);
+  color: #FBBF24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.masterOverviewDark .liveNoteBox {
+  background: #0C182B;
+  border: 1px solid #1E2E48;
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+  margin: 0.25rem 0;
+  color: #94A3B8;
+  font-size: 0.69rem;
+}
+
+.masterOverviewDark .tabDetailList,
+.masterOverviewDark .tabDetailHeading,
+.masterOverviewDark .tabDetailRow {
+  color: #CBD5E1;
+}
+
+.masterOverviewDark .tabDetailRow strong {
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .actionBtnRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  background: #0E192B;
+  border-top: 1px solid #263650;
+}
+
+.masterOverviewDark .btnPrimary {
+  background: #67E8F9;
+  color: #081C33;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.72rem;
+  padding: 0.52rem 0.6rem;
+}
+
+.masterOverviewDark .btnPrimary:hover {
+  background: #38BDF8;
+}
+
+.masterOverviewDark .btnGreen {
+  background: #6EE7B7;
+  color: #052E16;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.72rem;
+  padding: 0.52rem 0.6rem;
+}
+
+.masterOverviewDark .btnGreen:hover {
+  background: #34D399;
+}
+
+.masterOverviewDark .btnOutline {
+  grid-column: 1 / -1;
+  background: #15233A;
+  color: #CBD5E1;
+  border: 1px solid #263650;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 0.72rem;
+  padding: 0.5rem 0.6rem;
+}
+
+.masterOverviewDark .btnOutline:hover {
+  background: #1C2D4A;
+  border-color: #38BDF8;
+  color: #F1F5F9;
+}
+
+/* ── 3. Bottom Analytics: Exact 2x2 Grid ────────────────────────────────── */
+.masterOverviewDark .bottomGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.masterOverviewDark .gridCard {
+  background: #111D31;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #263650;
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 1rem 1.15rem;
+  min-height: 295px;
+}
+
+.masterOverviewDark .cardHeader {
+  margin-bottom: 0.75rem;
+}
+
+.masterOverviewDark .cardTitle {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .cardAction {
+  font-size: 0.72rem;
+  color: #38BDF8;
+}
+
+.masterOverviewDark .cardAction:hover {
+  color: #7DD3FC;
+}
+
+/* Priority Table */
+.masterOverviewDark .tableHotspots {
+  display: table;
+  width: 100%;
+  max-height: none;
+}
+
+.masterOverviewDark .tableHotspots th {
+  color: #64748B;
+  border-bottom: 1px solid #263650;
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.45rem 0.4rem;
+}
+
+.masterOverviewDark .tableHotspots td {
+  padding: 0.55rem 0.4rem;
+  border-bottom: 1px solid #1A2840;
+  color: #CBD5E1;
+  font-size: 0.76rem;
+}
+
+.masterOverviewDark .hotspotRow:hover {
+  background: #15233A;
+  transform: none;
+}
+
+.masterOverviewDark .rankBadge {
+  color: #F87171;
+  font-weight: 700;
+}
+
+.masterOverviewDark .areaName {
+  color: #F1F5F9;
+  font-weight: 600;
+}
+
+.masterOverviewDark .lstHighlight {
+  color: #F87171;
+}
+
+/* Donut & Grouped Bar Charts */
+.masterOverviewDark .donutCenterText {
+  fill: #F1F5F9;
+}
+
+.masterOverviewDark .donutLegend {
+  color: #CBD5E1;
+  gap: 0.55rem;
+}
+
+.masterOverviewDark .donutLegend strong {
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .legendDot {
+  border-radius: 3px;
+}
+
+.masterOverviewDark .chartGridLine {
+  stroke: #1E2E48;
+}
+
+.masterOverviewDark .chartAxisLine {
+  stroke: #263650;
+}
+
+.masterOverviewDark .chartAxisText {
+  fill: #64748B;
+}
+
+.masterOverviewDark .chartGroupLabel {
+  fill: #94A3B8;
+}
+
+.masterOverviewDark .barLegend {
+  color: #CBD5E1;
+}
+
+/* Inline Ask UrbanLensAI Card */
+.masterOverviewDark .chatBubbleAi {
+  background: #15233A;
+  border: 1px solid #263650;
+  color: #E2E8F0;
+}
+
+.masterOverviewDark .chatBubbleUser {
+  background: #0284C7;
+  color: #FFFFFF;
+}
+
+.masterOverviewDark .chip {
+  background: #0D182A;
+  border: 1px solid #22334D;
+  color: #CBD5E1;
+  border-radius: 6px;
+  padding: 0.42rem 0.65rem;
+  font-size: 0.72rem;
+}
+
+.masterOverviewDark .chip:hover {
+  background: #15233A;
+  border-color: #38BDF8;
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .chatInput {
+  background: #091222;
+  border: 1px solid #263650;
+  color: #F1F5F9;
+  border-radius: 6px;
+  padding: 0.48rem 0.75rem;
+}
+
+.masterOverviewDark .chatInput::placeholder {
+  color: #64748B;
+}
+
+.masterOverviewDark .chatInput:focus {
+  border-color: #38BDF8;
+}
+
+.masterOverviewDark .chatSendBtn {
+  background: #34D399;
+  color: #052E16;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.masterOverviewDark .chatSendBtn:hover {
+  background: #10B981;
+}
+
+.masterOverviewDark .chatFooter {
+  color: #64748B;
+}
+
+/* Dark Modals inside Master Overview */
+.masterOverviewDark .modalBox {
+  background: #111D31;
+  border: 1px solid #263650;
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .modalHeader {
+  background: #0D1729;
+  border-bottom: 1px solid #263650;
+}
+
+.masterOverviewDark .modalTitle {
+  color: #F1F5F9;
+}
+
+.masterOverviewDark .modalClose {
+  color: #94A3B8;
+}
+
+.masterOverviewDark .modalExplainDesc {
+  color: #CBD5E1;
+}
+
+.masterOverviewDark .modalBarRow {
+  color: #E2E8F0;
+}
+
+.masterOverviewDark .modalBarTrack {
+  background: #1E2E48 !important;
+}
+
+.masterOverviewDark .modalRecBox {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #6EE7B7;
+}
+
+.masterOverviewDark .modalSimResultBox {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.masterOverviewDark .modalSimBaseline {
+  color: #CBD5E1;
+}
+
+.masterOverviewDark .modalSimProjected {
+  color: #34D399;
+}
+
+/* ── 4. Responsive Breakpoints for Master Overview ──────────────────────── */
+@media (max-width: 1200px) {
+  .masterOverviewDark .topMetricsRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .masterOverviewDark .mainSplit {
+    grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+    height: 540px;
+  }
+}
+
+@media (max-width: 960px) {
+  .masterOverviewDark .mainSplit {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .masterOverviewDark .viewportCard {
+    height: 460px;
+  }
+  .masterOverviewDark .bottomGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .masterOverviewDark {
+    padding: 0.85rem 0.9rem 1.5rem;
+  }
+  .masterOverviewDark .topMetricsRow {
+    grid-template-columns: 1fr;
+  }
+  .masterOverviewDark .viewportCard {
+    height: 380px;
+    min-height: 360px;
+  }
+}
+
+/* ============================================================================
+   DEDICATED 3D DIGITAL TWIN PAGE (/3d-digital-twin, mode === 'fullscreen')
+   ============================================================================ */
+.fullscreenDarkPage {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.9rem 1.15rem;
+}
+
+.fullscreenDarkPage .mainSplit {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+  gap: 0.9rem;
+}
+
+.fullscreenDarkPage .viewportCard {
+  height: 100%;
+  min-height: 0;
+  background: #101B30;
+  border: 1px solid #263650;
+  border-radius: 10px;
+}
+
+.fullscreenDarkPage .inspectorCard {
+  height: 100%;
+  min-height: 0;
+  background: #111D32;
+  border: 1px solid #263650;
+  border-radius: 10px;
+}
+
+.fullscreenDarkPage .inspectorBanner {
+  flex-shrink: 0;
+}
+
+.fullscreenDarkPage .tabRow {
+  flex-shrink: 0;
+}
+
+.fullscreenDarkPage .inspectorBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fullscreenDarkPage .actionBtnRow {
+  flex-shrink: 0;
+}
+
+@media (max-width: 1180px) {
+  .fullscreenDarkPage .mainSplit {
+    grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+  }
+}
+
+@media (max-width: 960px) {
+  .fullscreenDarkPage {
+    height: auto;
+    overflow-y: auto;
+  }
+  .fullscreenDarkPage .mainSplit {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .fullscreenDarkPage .viewportCard {
+    height: 480px;
+  }
+  .fullscreenDarkPage .inspectorCard {
+    height: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .fullscreenDarkPage {
+    padding: 0.85rem;
+  }
+  .fullscreenDarkPage .viewportCard {
+    height: 380px;
+    min-height: 360px;
+  }
 }
 

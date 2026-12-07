@@ -37,6 +37,8 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import type { LatLng, Layer, LeafletMouseEvent } from 'leaflet';
+import { MapPinned } from 'lucide-react';
+import { ICON_SIZES, ICON_STROKE, ICON_COLORS } from './IconSystem';
 import { useApi } from '../hooks/useApi';
 import { getMapData, getWardsGeoJson } from '../api/api';
 import type { MapPoint, WardProperties } from '../api/api';
@@ -146,7 +148,9 @@ function InfoPanel({ ward }: { ward: WardInfo | null }) {
     return (
       <div className={styles.infoPanel}>
         <div className={styles.infoPanelEmpty}>
-          <span className={styles.infoPanelEmptyIcon}>🗺️</span>
+          <span className={styles.infoPanelEmptyIcon}>
+            <MapPinned size={ICON_SIZES.empty} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} />
+          </span>
           <p>Hover over a ward boundary to see its heat profile</p>
         </div>
       </div>

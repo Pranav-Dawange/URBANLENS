@@ -145,3 +145,95 @@
   color: #991b1b;
   border: 1px solid #fca5a5;
 }
+
+.mobileMenuBtn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid #263650;
+  background: #111D31;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .mobileMenuBtn {
+    display: inline-flex;
+  }
+}
+
+/* ── Dark Theme Scoped to Master Overview (/) ──────────────────────────────── */
+.headerDark {
+  background: #0D1729;
+  border-bottom: 1px solid #1E2E48;
+  box-shadow: none;
+}
+
+.headerDark .nav {
+  background: #0D1729;
+  padding: 0.48rem 1.35rem;
+  min-height: 52px;
+}
+
+.headerDark .brandIconWrap {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: #10243E;
+  border: 1px solid #1E3A5F;
+  box-shadow: none;
+}
+
+.headerDark .platformSub {
+  font-size: 0.6rem;
+  color: #64748B;
+}
+
+.headerDark .bullet {
+  color: #475569;
+}
+
+.headerDark .locationTag {
+  color: #38BDF8;
+}
+
+.headerDark .portalTitle {
+  font-size: 1rem;
+  color: #F1F5F9;
+}
+
+.headerDark .projectBadge {
+  background: #15233A;
+  border: 1px solid #263650;
+  color: #94A3B8;
+  border-radius: 4px;
+  font-size: 0.58rem;
+  padding: 0.14rem 0.45rem;
+}
+
+.headerDark .status {
+  border-radius: 999px;
+  font-size: 0.7rem;
+  padding: 0.24rem 0.7rem;
+}
+
+.headerDark .statusChecking {
+  background: #15233A;
+  color: #94A3B8;
+  border: 1px solid #263650;
+}
+
+.headerDark .statusOk {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.headerDark .statusErr {
+  background: rgba(239, 68, 68, 0.12);
+  color: #F87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}

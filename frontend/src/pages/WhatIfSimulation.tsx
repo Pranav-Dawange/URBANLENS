@@ -1,8 +1,23 @@
 import { useState, useEffect, useCallback, useRef, Component, type ReactNode } from 'react';
-import { Loader2, Beaker, Leaf, Building2, Calculator, RefreshCw, AlertTriangle } from 'lucide-react';
+import {
+  LoaderCircle,
+  SlidersHorizontal,
+  Leaf,
+  Building2,
+  FlaskConical,
+  RefreshCw,
+  CircleAlert,
+  ChartNoAxesCombined,
+  MapPin,
+  Snowflake,
+  Flame,
+  BrainCircuit,
+  Info,
+} from 'lucide-react';
+import { ICON_SIZES, ICON_STROKE, ICON_COLORS, IconBadge } from '../components/IconSystem';
 import { getWards, getNearest, simulate, type SimulationResult } from '../api/api';
 import { useApi } from '../hooks/useApi';
-import styles from './Page.module.css';
+import styles from './WhatIfSimulation.module.css';
 
 
 // ---------------------------------------------------------------------------
@@ -18,15 +33,15 @@ class SimErrorBoundary extends Component<{ children: ReactNode }, EBState> {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: '2rem', textAlign: 'center' }}>
-          <AlertTriangle size={40} color="#ef4444" style={{ marginBottom: '1rem' }} />
-          <h2 style={{ color: '#ef4444', marginBottom: '0.5rem' }}>Simulation Page Error</h2>
-          <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>{this.state.message}</p>
+        <div style={{ padding: '2rem', textAlign: 'center', background: '#080F1E', minHeight: 'calc(100vh - 52px)', color: '#F1F5F9' }}>
+          <CircleAlert size={40} strokeWidth={ICON_STROKE} color={ICON_COLORS.red} style={{ marginBottom: '1rem' }} />
+          <h2 style={{ color: '#F87171', marginBottom: '0.5rem' }}>Simulation Page Error</h2>
+          <p style={{ color: '#94A3B8', marginBottom: '1.5rem' }}>{this.state.message}</p>
           <button
-            style={{ padding: '0.5rem 1.25rem', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+            style={{ padding: '0.5rem 1.25rem', background: '#5EEAD4', color: '#042F2E', fontWeight: 700, border: 'none', borderRadius: '6px', cursor: 'pointer' }}
             onClick={() => this.setState({ hasError: false, message: '' })}
           >
-            <RefreshCw size={14} style={{ display: 'inline', marginRight: '6px' }} />
+            <RefreshCw size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} style={{ display: 'inline', marginRight: '6px' }} />
             Try Again
           </button>
         </div>
@@ -174,9 +189,8 @@ export default function WhatIfSimulation() {
     <SimErrorBoundary>
     <div className={styles.pageWrap}>
       <header className={styles.pageHeader}>
-        <h1>What-If Simulation</h1>
+        <h1>What-If Scenario Tool</h1>
         <p>Model the thermal impact of urban interventions using the Random Forest backend.</p>
-
       </header>
 
       <div className={styles.simLayout}>
@@ -184,16 +198,19 @@ export default function WhatIfSimulation() {
         <div className={styles.simControlsColumn}>
           <section className={styles.card}>
             <div className={styles.cardHeader}>
-              <Beaker size={20} color="#3b82f6" />
+              <IconBadge tone="cyan" variant="heading">
+                <SlidersHorizontal size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+              </IconBadge>
               <h2>Scenario Configuration</h2>
             </div>
             
-            <div style={{ marginBottom: '1.5rem', marginTop: '1rem' }}>
-              <label htmlFor="ward-select" className={styles.label} style={{ display: 'block', marginBottom: '0.5rem' }}>
-                1. Select Target Ward
+            <div className={styles.fieldBlock}>
+              <label htmlFor="ward-select" className={styles.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <MapPin size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} />
+                <span>1. Select Target Ward</span>
               </label>
               {wardsLoading ? (
-                <div className={styles.loadingState}><Loader2 size={16} className={styles.spin} /> Loading wards...</div>
+                <div className={styles.loadingState}><LoaderCircle size={ICON_SIZES.md} strokeWidth={ICON_STROKE} className={styles.spin} /> Loading wards...</div>
               ) : wardsError ? (
                 <div className={styles.errorState}>Failed to load wards: {wardsError}</div>
               ) : (
@@ -202,7 +219,6 @@ export default function WhatIfSimulation() {
                   className={styles.select}
                   value={selectedWardId}
                   onChange={(e) => setSelectedWardId(e.target.value)}
-                  style={{ width: '100%' }}
                 >
                   <option value="">-- Select a Ward --</option>
                   {wardsData?.map(w => (
@@ -215,15 +231,19 @@ export default function WhatIfSimulation() {
             </div>
 
             {nearestLocId !== null && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <label className={styles.label} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Leaf size={16} color="#16a34a" /> Change in NDVI (Vegetation)
+              <div className={styles.slidersStack}>
+                {/* B. NDVI Slider */}
+                <div className={styles.sliderCard}>
+                  <div className={styles.sliderTopRow}>
+                    <label className={styles.sliderLabel}>
+                      <Leaf size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.green} /> Change in NDVI (Vegetation)
                     </label>
-                    <strong style={{ color: ndviDelta > 0 ? '#16a34a' : (ndviDelta < 0 ? '#ef4444' : '#64748b') }}>
+                    <span
+                      className={styles.sliderDeltaVal}
+                      style={{ color: ndviDelta > 0 ? '#34D399' : (ndviDelta < 0 ? '#F87171' : '#94A3B8') }}
+                    >
                       {ndviDelta > 0 ? '+' : ''}{ndviDelta.toFixed(2)}
-                    </strong>
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -232,23 +252,27 @@ export default function WhatIfSimulation() {
                     step="0.05"
                     value={ndviDelta}
                     onChange={(e) => setNdviDelta(parseFloat(e.target.value))}
-                    className={styles.rangeSlider}
+                    className={`${styles.rangeSlider} ${styles.rangeSliderNdvi}`}
                   />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
+                  <div className={styles.sliderBounds}>
                     <span>-0.50 (Deforestation)</span>
                     <span>0.00</span>
                     <span>+0.50 (Afforestation)</span>
                   </div>
                 </div>
 
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <label className={styles.label} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Building2 size={16} color="#0284c7" /> Change in NDBI (Built-up)
+                {/* C. NDBI Slider */}
+                <div className={styles.sliderCard}>
+                  <div className={styles.sliderTopRow}>
+                    <label className={styles.sliderLabel}>
+                      <Building2 size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.orange} /> Change in NDBI (Built-up)
                     </label>
-                    <strong style={{ color: ndbiDelta > 0 ? '#ef4444' : (ndbiDelta < 0 ? '#16a34a' : '#64748b') }}>
+                    <span
+                      className={styles.sliderDeltaVal}
+                      style={{ color: ndbiDelta > 0 ? '#F87171' : (ndbiDelta < 0 ? '#34D399' : '#94A3B8') }}
+                    >
                       {ndbiDelta > 0 ? '+' : ''}{ndbiDelta.toFixed(2)}
-                    </strong>
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -257,9 +281,9 @@ export default function WhatIfSimulation() {
                     step="0.05"
                     value={ndbiDelta}
                     onChange={(e) => setNdbiDelta(parseFloat(e.target.value))}
-                    className={styles.rangeSlider}
+                    className={`${styles.rangeSlider} ${styles.rangeSliderNdbi}`}
                   />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
+                  <div className={styles.sliderBounds}>
                     <span>-0.50 (Demolition)</span>
                     <span>0.00</span>
                     <span>+0.50 (New Construction)</span>
@@ -270,9 +294,16 @@ export default function WhatIfSimulation() {
                   className={styles.btnPrimary} 
                   onClick={handleSimulate}
                   disabled={simLoading}
-                  style={{ marginTop: '0.5rem', height: '44px' }}
                 >
-                  {simLoading ? <><Loader2 size={18} className={styles.spin} /> Running Backend Simulation...</> : <><Calculator size={18} /> Run Simulation</>}
+                  {simLoading ? (
+                    <>
+                      <LoaderCircle size={ICON_SIZES.md} strokeWidth={ICON_STROKE} className={styles.spin} /> Running Backend Simulation...
+                    </>
+                  ) : (
+                    <>
+                      <FlaskConical size={ICON_SIZES.md} strokeWidth={ICON_STROKE} /> Run Simulation
+                    </>
+                  )}
                 </button>
 
                 {simError && (
@@ -285,9 +316,11 @@ export default function WhatIfSimulation() {
 
         {/* Right Column: Results */}
         <div className={styles.simResultsColumn}>
-          <section className={styles.card} style={{ minHeight: '100%' }}>
+          <section className={styles.card}>
             <div className={styles.cardHeader}>
-              <Calculator size={20} color="#8b5cf6" />
+              <IconBadge tone="teal" variant="heading">
+                <ChartNoAxesCombined size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+              </IconBadge>
               <h2>Simulation Results</h2>
             </div>
 
@@ -301,49 +334,77 @@ export default function WhatIfSimulation() {
               </div>
             ) : simLoading ? (
               <div className={styles.emptyStateWrap}>
-                <Loader2 size={32} className={styles.spin} color="#8b5cf6" style={{ marginBottom: '1rem' }} />
+                <LoaderCircle size={ICON_SIZES.empty} strokeWidth={ICON_STROKE} className={styles.spin} color={ICON_COLORS.cyan} />
                 <p>Computing scenario...</p>
               </div>
-            ) : simResult ? (
+            ) : simResult ? (() => {
+              const minVal = Math.min(simResult.baseline_LST_C, simResult.simulated_LST_C);
+              const maxVal = Math.max(simResult.baseline_LST_C, simResult.simulated_LST_C);
+              const rangeMin = Math.max(0, Math.floor((minVal - 10) / 5) * 5);
+              const rangeMax = Math.max(rangeMin + 10, Math.ceil((maxVal + 4) / 2) * 2);
+              const span = rangeMax - rangeMin || 1;
+              const basePct = Math.max(4, Math.min(100, ((simResult.baseline_LST_C - rangeMin) / span) * 100));
+              const simPct = Math.max(4, Math.min(100, ((simResult.simulated_LST_C - rangeMin) / span) * 100));
+              const isWarmingDelta = simResult.change_C > 0;
+              const isCoolingDelta = simResult.change_C < 0;
+
+              return (
               <div className={styles.simResultsData}>
 
                 {(Math.abs(ndviDelta - (simResult.changes?.NDVI ?? 0)) > 1e-6 ||
                   Math.abs(ndbiDelta - (simResult.changes?.NDBI ?? 0)) > 1e-6) && (
-                  <div style={{
-                    background: '#fffbeb',
-                    border: '1px solid #fcd34d',
-                    color: '#92400e',
-                    borderRadius: '8px',
-                    padding: '0.6rem 0.85rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 500,
-                  }}>
+                  <div className={styles.staleBanner}>
                     Slider selection changed ({ndviDelta >= 0 ? '+' : ''}{ndviDelta.toFixed(2)} NDVI, {ndbiDelta >= 0 ? '+' : ''}{ndbiDelta.toFixed(2)} NDBI). Click <strong>Run Simulation</strong> to evaluate the latest parameters.
                   </div>
                 )}
 
+                {/* Section A: Baseline & Simulated LST */}
                 <div className={styles.simResultsGrid}>
                   <div className={styles.simResultBox}>
                     <div className={styles.simResultLabel}>Baseline LST</div>
-                    <div className={styles.simResultValue} style={{ color: '#475569' }} title={`Exact: ${simResult.baseline_LST_C.toFixed(4)} °C`}>
+                    <div className={styles.simResultValue} title={`Exact: ${simResult.baseline_LST_C.toFixed(4)} °C`}>
                       {simResult.baseline_LST_C.toFixed(2)} °C
                     </div>
                   </div>
                   
                   <div className={styles.simResultBox}>
                     <div className={styles.simResultLabel}>Simulated LST</div>
-                    <div className={styles.simResultValue} style={{ color: '#0f172a' }} title={`Exact: ${simResult.simulated_LST_C.toFixed(4)} °C`}>
+                    <div
+                      className={styles.simResultValue}
+                      style={{ color: isWarmingDelta ? '#FB923C' : (isCoolingDelta ? '#34D399' : '#F1F5F9') }}
+                      title={`Exact: ${simResult.simulated_LST_C.toFixed(4)} °C`}
+                    >
                       {simResult.simulated_LST_C.toFixed(2)} °C
                     </div>
                   </div>
                 </div>
 
-                <div className={styles.simDeltaBox} style={{ background: simResult.change_C > 0 ? '#fef2f2' : (simResult.change_C < 0 ? '#ecfdf5' : '#f8fafc'), borderColor: simResult.change_C > 0 ? '#fecaca' : (simResult.change_C < 0 ? '#a7f3d0' : '#e2e8f0') }}>
+                {/* Section B: Predicted Temperature Change (Ensemble Mean) */}
+                <div
+                  className={`${styles.simDeltaBox} ${
+                    isWarmingDelta ? styles.simDeltaWarming : (isCoolingDelta ? styles.simDeltaCooling : '')
+                  }`}
+                >
                   <div className={styles.simResultLabel}>Predicted Temperature Change (Ensemble Mean)</div>
-                  <div className={styles.simResultValue} style={{ color: simResult.change_C > 0 ? '#dc2626' : (simResult.change_C < 0 ? '#059669' : '#64748b'), fontSize: '2rem' }} title={`Exact: ${simResult.change_C.toFixed(4)} °C`}>
-                    {simResult.change_C > 0 ? '+' : ''}{simResult.change_C.toFixed(2)} °C
+                  <div
+                    className={styles.simDeltaValue}
+                    style={{
+                      color: isWarmingDelta ? '#F87171' : (isCoolingDelta ? '#34D399' : '#94A3B8'),
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem',
+                    }}
+                    title={`Exact: ${simResult.change_C.toFixed(4)} °C`}
+                  >
+                    {isCoolingDelta ? (
+                      <Snowflake size={ICON_SIZES.xl} strokeWidth={ICON_STROKE} color={ICON_COLORS.teal} />
+                    ) : isWarmingDelta ? (
+                      <Flame size={ICON_SIZES.xl} strokeWidth={ICON_STROKE} color={ICON_COLORS.red} />
+                    ) : null}
+                    <span>{simResult.change_C > 0 ? '+' : ''}{simResult.change_C.toFixed(2)} °C</span>
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: '0.45rem', fontWeight: 500 }}>
+                  <div className={styles.simDeltaExplain}>
                     {simResult.change_C <= -0.1
                       ? `Cooling Effect projected (${Math.abs(simResult.change_C).toFixed(2)} °C reduction in surface temperature)`
                       : simResult.change_C < 0
@@ -356,21 +417,60 @@ export default function WhatIfSimulation() {
                   </div>
                 </div>
 
-                {/* Changes applied — null-safe guard prevents crash if key is missing */}
+                {/* Section C: Surface Temperature Comparison Bars */}
+                <div className={styles.comparisonCard}>
+                  <div className={styles.comparisonHeader}>
+                    <span className={styles.comparisonTitle}>Surface Temperature Comparison</span>
+                    <span className={styles.comparisonRange}>
+                      RANGE: {rangeMin} °C - {rangeMax} °C
+                    </span>
+                  </div>
+                  <div className={styles.comparisonRow}>
+                    <span className={styles.comparisonLabel}>Baseline</span>
+                    <div className={styles.comparisonTrack}>
+                      <div
+                        className={styles.comparisonFill}
+                        style={{ width: `${basePct}%`, background: '#7DD3FC' }}
+                      />
+                    </div>
+                    <span className={styles.comparisonVal}>{simResult.baseline_LST_C.toFixed(2)} °C</span>
+                  </div>
+                  <div className={styles.comparisonRow}>
+                    <span className={styles.comparisonLabel}>Simulated</span>
+                    <div className={styles.comparisonTrack}>
+                      <div
+                        className={styles.comparisonFill}
+                        style={{
+                          width: `${simPct}%`,
+                          background: isWarmingDelta ? '#F87171' : (isCoolingDelta ? '#34D399' : '#94A3B8'),
+                        }}
+                      />
+                    </div>
+                    <span className={styles.comparisonVal}>{simResult.simulated_LST_C.toFixed(2)} °C</span>
+                  </div>
+                </div>
+
+                {/* Section D: Changes applied — null-safe guard prevents crash if key is missing */}
                 {simResult.changes && Object.keys(simResult.changes).length > 0 && (
-                  <div style={{ marginTop: '2rem' }}>
-                    <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.75rem' }}>Changes Applied (deltas):</h4>
-                    <ul style={{ listStyleType: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div className={styles.subSection}>
+                    <h4 className={styles.subSectionTitle}>Changes Applied (deltas):</h4>
+                    <ul className={styles.deltaList}>
                       {Object.entries(simResult.changes).map(([key, val]) => {
                         const { label, description } = getFriendlyFeature(key);
                         const deltaVal = val as number;
+                        const deltaColor =
+                          key === 'NDBI'
+                            ? (deltaVal > 0 ? '#F87171' : (deltaVal < 0 ? '#34D399' : '#94A3B8'))
+                            : (deltaVal > 0 ? '#34D399' : (deltaVal < 0 ? '#F87171' : '#94A3B8'));
                         return (
-                          <li key={key} title={description} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', background: '#f1f5f9', borderRadius: '6px', fontSize: '0.85rem' }}>
-                            <span style={{ color: '#334155' }}>
-                              {label}
-                              <span style={{ marginLeft: '6px', fontSize: '0.72rem', color: '#94a3b8', cursor: 'help' }} title={description}>ⓘ</span>
+                          <li key={key} title={description} className={styles.rowItem}>
+                            <span className={styles.rowItemLabel}>
+                              <span>{label}</span>
+                              <span className={styles.infoIcon} title={description} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                                <Info size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} />
+                              </span>
                             </span>
-                            <strong style={{ color: deltaVal > 0 ? '#16a34a' : (deltaVal < 0 ? '#ef4444' : '#64748b') }}>
+                            <strong className={styles.rowItemVal} style={{ color: deltaColor }}>
                               {deltaVal > 0 ? '+' : ''}{deltaVal.toFixed(2)}
                             </strong>
                           </li>
@@ -380,24 +480,32 @@ export default function WhatIfSimulation() {
                   </div>
                 )}
 
-                {/* SHAP top contributors (backend returns these when explainer is available) */}
+                {/* Section E: SHAP top contributors (backend returns these when explainer is available) */}
                 {simResult.top_contributors_after_change && simResult.top_contributors_after_change.length > 0 && (
-                  <div style={{ marginTop: '2rem' }}>
-                    <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#334155', marginBottom: '0.45rem' }}>Top Factors Driving Simulated Temperature:</h4>
-                    <p style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '0.65rem' }}>
+                  <div className={styles.subSection}>
+                    <h4 className={styles.subSectionTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <BrainCircuit size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.purple} />
+                      <span>Top Factors Driving Simulated Temperature:</span>
+                    </h4>
+                    <p className={styles.subSectionDesc}>
                       Red = warming effect &nbsp;|&nbsp; Green = cooling relief
                     </p>
-                    <ul style={{ listStyleType: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <ul className={styles.shapList}>
                       {simResult.top_contributors_after_change.map(({ feature, contribution }) => {
                         const { label, description } = getFriendlyFeature(feature);
                         const isWarming = contribution > 0;
                         return (
-                          <li key={feature} title={description} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '0.82rem' }}>
-                            <span style={{ color: '#334155' }}>
-                              {label}
-                              <span style={{ marginLeft: '6px', fontSize: '0.72rem', color: '#94a3b8', cursor: 'help' }} title={description}>ⓘ</span>
+                          <li key={feature} title={description} className={styles.rowItem}>
+                            <span className={styles.rowItemLabel}>
+                              <span>{label}</span>
+                              <span className={styles.infoIcon} title={description} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                                <Info size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} />
+                              </span>
                             </span>
-                            <strong style={{ color: isWarming ? '#dc2626' : '#059669', whiteSpace: 'nowrap' }}>
+                            <strong
+                              className={styles.rowItemVal}
+                              style={{ color: isWarming ? '#F87171' : '#34D399' }}
+                            >
                               {isWarming ? '▲ +' : '▼ '}{contribution.toFixed(3)} °C
                             </strong>
                           </li>
@@ -408,7 +516,8 @@ export default function WhatIfSimulation() {
                 )}
 
               </div>
-            ) : null}
+              );
+            })() : null}
           </section>
         </div>
       </div>

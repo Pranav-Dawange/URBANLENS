@@ -8,8 +8,8 @@
  * - Calls GET /health on mount to check backend connectivity
  */
 
-import { useEffect, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect, useCallback, useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import NavBar from './components/NavBar';
@@ -28,6 +28,17 @@ import { useApi } from './hooks/useApi';
 
 /** Inner component has access to router context for hooks */
 function AppShell() {
+  const location = useLocation();
+  const isDarkTwinRoute =
+    location.pathname === '/' ||
+    location.pathname === '/3d-digital-twin' ||
+    location.pathname === '/area-analysis' ||
+    location.pathname === '/compare-areas' ||
+    location.pathname === '/what-if' ||
+    location.pathname === '/budget-allocator' ||
+    location.pathname === '/ask-urbanlensai';
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   const {
     data: healthData,
     loading: healthLoading,
@@ -65,9 +76,13 @@ function AppShell() {
               height: '100vh',
               overflow: 'hidden',
               maxWidth: '100vw',
-              background: 'var(--color-bg, #f5f0e8)',
+              background: isDarkTwinRoute ? '#080F1E' : 'var(--color-bg, #f5f0e8)',
+              position: 'relative',
             }}>
-              <Sidebar />
+              <Sidebar
+                mobileOpen={mobileNavOpen}
+                onCloseMobile={() => setMobileNavOpen(false)}
+              />
               <div style={{
                 flex: 1,
                 display: 'flex',
@@ -75,8 +90,12 @@ function AppShell() {
                 height: '100%',
                 minWidth: 0,          /* prevent flex child from overflowing */
                 overflow: 'hidden',
+                background: isDarkTwinRoute ? '#080F1E' : undefined,
               }}>
-                <NavBar backendStatus={backendStatus} />
+                <NavBar
+                  backendStatus={backendStatus}
+                  onToggleMobileNav={() => setMobileNavOpen(prev => !prev)}
+                />
                 <div style={{
                   flex: 1,
                   overflowY: 'auto',

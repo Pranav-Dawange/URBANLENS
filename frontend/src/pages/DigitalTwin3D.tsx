@@ -44,12 +44,37 @@ import {
 import 'cesium/Build/CesiumUnminified/Widgets/widgets.css';
 import * as turf from '@turf/turf';
 import type * as GeoJSON from 'geojson';
-import { 
-  Thermometer, Flame, Leaf, Building2, Users, LayoutGrid, 
-  MapPin, Target, Map, Search, FlaskConical, Scale, 
-  TrendingUp, BarChart3, Bot, Wind, Sun,
-  Clock, Sparkles, ChevronDown, ChevronUp, Activity, Satellite
+import {
+  ThermometerSun,
+  CloudSun,
+  Wind,
+  Flame,
+  Leaf,
+  Building2,
+  Users,
+  Layers3,
+  MapPinned,
+  Target,
+  Search,
+  BrainCircuit,
+  FlaskConical,
+  GitCompareArrows,
+  ChartNoAxesCombined,
+  Bot,
+  Sun,
+  Clock,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Satellite,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  SendHorizontal,
+  LoaderCircle,
+  X,
 } from 'lucide-react';
+import { ICON_SIZES, ICON_STROKE, ICON_COLORS, IconBadge } from '../components/IconSystem';
 
 import { getBuildings3D, getWardsGeoJson, postChat, getWards, getWardsLiveTemp, getWardsAirQuality, getSatelliteNDVI } from '../api/api';
 import type { BuildingProperties, Ward, WardLiveTemp, AirQualityResponse, SatelliteNDVI } from '../api/api';
@@ -226,6 +251,9 @@ interface DigitalTwin3DProps {
 }
 
 export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps) {
+  const isOverview = mode === 'overview';
+  const isFullscreen = mode === 'fullscreen';
+  const isDarkTheme = isOverview || isFullscreen;
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
 
@@ -723,10 +751,10 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
       const isNetworkDown = msg.includes('Network Error');
       const isTimeout = msg.includes('timeout');
       const errText = isNetworkDown
-        ? '⚠️ Cannot reach the backend server. Make sure the FastAPI server is running on port 8000.'
+        ? 'Cannot reach the backend server. Make sure the FastAPI server is running on port 8000.'
         : isTimeout
-          ? '⚠️ The AI agent timed out. Ollama may be cold-starting — please try again in a few seconds.'
-          : `⚠️ Could not reach the AI backend: ${msg || 'Unknown error'}.`;
+          ? 'The AI agent timed out. Ollama may be cold-starting — please try again in a few seconds.'
+          : `Could not reach the AI backend: ${msg || 'Unknown error'}.`;
       setChatMessages(prev => [...prev, { role: 'ai', text: errText }]);
     } finally {
       setChatLoading(false);
@@ -798,56 +826,60 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
     : null;
 
   return (
-    <div className={styles.dashboardWrap} style={mode === 'fullscreen' ? { padding: '1rem', overflowY: 'hidden' } : {}}>
-      {/* ── Top 6 KPI Metric Cards ────────────────────────────────────────── */}
-      {mode === 'overview' && (
+    <div
+      className={`${styles.dashboardWrap} ${isDarkTheme ? styles.masterOverviewDark : ''} ${isFullscreen ? styles.fullscreenDarkPage : ''}`}
+    >
+      {/* ── Top 8 KPI Metric Cards (4x2 Grid) ──────────────────────────────── */}
+      {isOverview && (
         <section className={styles.topMetricsRow}>
         <div className={styles.kpiCard}>
-          <div className={styles.kpiIconWrap} style={{ background: '#fee2e2', color: '#ef4444' }}>
-            <Thermometer size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal}>{avgLst !== null ? `${avgLst} °C` : '...'}</div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Avg Predicted LST</div>
-            <div className={styles.kpiSub}>(model · surface temp)</div>
+            <IconBadge tone="orange" variant="heading" className={styles.kpiIconWrap}>
+              <ThermometerSun size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
           </div>
+          <div className={styles.kpiVal}>{avgLst !== null ? `${avgLst} °C` : '...'}</div>
+          <div className={styles.kpiSub}>model · surface temp</div>
         </div>
 
         {/* Live Air Temperature KPI — real-time from Open-Meteo */}
         <div className={styles.kpiCard}>
-          <div className={styles.kpiIconWrap} style={{ background: '#e0f2fe', color: '#0284c7' }}>
-            <Wind size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              {liveDataLoaded
-                ? (avgLiveTemp !== null ? `${avgLiveTemp} °C` : 'N/A')
-                : '...'}
-              {liveDataLoaded && avgLiveTemp !== null && (
-                <span className={styles.liveDot} title="Live data from Open-Meteo weather API" />
-              )}
-            </div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Live Air Temp</div>
-            <div className={styles.kpiSub}>(weather API · 2 m)</div>
+            <IconBadge tone="cyan" variant="heading" className={styles.kpiIconWrap}>
+              <CloudSun size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
           </div>
+          <div className={styles.kpiVal} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {liveDataLoaded
+              ? (avgLiveTemp !== null ? `${avgLiveTemp} °C` : 'N/A')
+              : '...'}
+            {liveDataLoaded && avgLiveTemp !== null && (
+              <span className={styles.liveDot} title="Live data from Open-Meteo weather API" />
+            )}
+          </div>
+          <div className={styles.kpiSub}>weather API · 2 m</div>
         </div>
 
         {/* Live Air Quality KPI — real-time from OpenAQ v3 */}
         <div className={styles.kpiCard}>
-          <div className={styles.kpiIconWrap} style={{ background: '#fef3c7', color: '#d97706' }}>
-            <Activity size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              {airQuality?.mean_pm25_ugm3 != null
-                ? `${airQuality.mean_pm25_ugm3} µg/m³`
-                : '...'}
-              {airQuality && (
-                <span className={styles.liveDot} title="Live data from OpenAQ v3 API" />
-              )}
-            </div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Air Quality ({airQuality?.aqi_category ?? 'NAAQ'})</div>
-            <div className={styles.kpiSub}>(OpenAQ v3 · {airQuality?.station_count ?? 8} stations)</div>
+            <IconBadge tone="orange" variant="heading" className={styles.kpiIconWrap}>
+              <Wind size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
+          </div>
+          <div className={styles.kpiVal} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {airQuality?.mean_pm25_ugm3 != null
+              ? `${airQuality.mean_pm25_ugm3} µg/m³`
+              : '...'}
+            {airQuality && (
+              <span className={styles.liveDot} title="Live data from OpenAQ v3 API" />
+            )}
+          </div>
+          <div className={styles.kpiSub}>
+            OpenAQ v3 · {airQuality?.station_count ?? 8} stations
           </div>
         </div>
 
@@ -856,71 +888,71 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
           onClick={() => hottestWard && flyToWard(hottestWard)}
           style={{ cursor: hottestWard ? 'pointer' : 'default' }}
         >
-          <div className={styles.kpiIconWrap} style={{ background: '#ffedd5', color: '#f97316' }}>
-            <Flame size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal}>
-              {hottestWard ? cleanWardName(hottestWard.ward_name) : '...'}
-            </div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Hottest Area</div>
-            <div className={styles.kpiSub}>
-              {hottestWard ? `(${round2(hottestWard.mean_predicted_lst)} °C)` : ''}
-            </div>
+            <IconBadge tone="red" variant="heading" className={styles.kpiIconWrap}>
+              <Flame size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
+          </div>
+          <div className={styles.kpiVal} style={{ fontSize: '1.08rem' }} title={hottestWard ? cleanWardName(hottestWard.ward_name) : ''}>
+            {hottestWard ? cleanWardName(hottestWard.ward_name) : '...'}
+          </div>
+          <div className={styles.kpiSub} style={{ color: '#F87171', fontWeight: 600 }}>
+            {hottestWard ? `(${round2(hottestWard.mean_predicted_lst)} °C)` : ''}
           </div>
         </div>
 
         <div className={styles.kpiCard}>
-          <div className={styles.kpiIconWrap} style={{ background: '#dcfce7', color: '#16a34a' }}>
-            <Leaf size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal}>{avgNdvi !== null ? avgNdvi : '...'}</div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Average NDVI</div>
-            <div className={styles.kpiSub}>(across Pune)</div>
+            <IconBadge tone="green" variant="heading" className={styles.kpiIconWrap}>
+              <Leaf size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
           </div>
+          <div className={styles.kpiVal}>{avgNdvi !== null ? avgNdvi : '...'}</div>
+          <div className={styles.kpiSub}>across Pune</div>
         </div>
 
         <div className={styles.kpiCard}>
-          <div className={styles.kpiIconWrap} style={{ background: '#e0f2fe', color: '#0284c7' }}>
-            <Building2 size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal}>{avgNdbi !== null ? avgNdbi : '...'}</div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Average NDBI</div>
-            <div className={styles.kpiSub}>(across Pune)</div>
+            <IconBadge tone="blue" variant="heading" className={styles.kpiIconWrap}>
+              <Building2 size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
           </div>
+          <div className={styles.kpiVal}>{avgNdbi !== null ? avgNdbi : '...'}</div>
+          <div className={styles.kpiSub}>across Pune</div>
         </div>
 
         <div className={styles.kpiCard}>
-          <div className={styles.kpiIconWrap} style={{ background: '#f1f5f9', color: '#475569' }}>
-            <Users size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal}>
-              {avgPop !== null ? (
-                <>
-                  {avgPop.toLocaleString()}{' '}
-                  <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>/km²</span>
-                </>
-              ) : (
-                '...'
-              )}
-            </div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Average Population Density</div>
-            <div className={styles.kpiSub}>(Pune Urban Core)</div>
+            <IconBadge tone="muted" variant="heading" className={styles.kpiIconWrap}>
+              <Users size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
           </div>
+          <div className={styles.kpiVal}>
+            {avgPop !== null ? (
+              <>
+                {avgPop.toLocaleString()}{' '}
+                <span className={styles.kpiUnit}>/km²</span>
+              </>
+            ) : (
+              '...'
+            )}
+          </div>
+          <div className={styles.kpiSub}>Pune Urban Core</div>
         </div>
 
         <div className={styles.kpiCard}>
-          <div className={styles.kpiIconWrap} style={{ background: '#fef3c7', color: '#d97706' }}>
-            <LayoutGrid size={22} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className={styles.kpiVal}>48% Built-up</div>
+          <div className={styles.kpiCardTop}>
             <div className={styles.kpiLabel}>Dominant Land Cover</div>
-            <div className={styles.kpiSub}>(across Pune)</div>
+            <IconBadge tone="purple" variant="heading" className={styles.kpiIconWrap}>
+              <Layers3 size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+            </IconBadge>
           </div>
+          <div className={styles.kpiVal}>48% Built-up</div>
+          <div className={styles.kpiSub}>across Pune</div>
         </div>
       </section>
       )}
@@ -937,14 +969,32 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
           {/* Camera Controls */}
           <div className={styles.cameraControls}>
-            <button className={styles.camBtn} onClick={resetCamera} title="Reset camera over Pune">
-              🧭
+            <button
+              type="button"
+              className={`${styles.camBtn} ul-icon-interactive`}
+              onClick={resetCamera}
+              title="Reset camera over Pune"
+              aria-label="Reset camera over Pune"
+            >
+              <RotateCcw size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
             </button>
-            <button className={styles.camBtn} onClick={zoomIn} title="Zoom In">
-              +
+            <button
+              type="button"
+              className={`${styles.camBtn} ul-icon-interactive`}
+              onClick={zoomIn}
+              title="Zoom In"
+              aria-label="Zoom In"
+            >
+              <ZoomIn size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
             </button>
-            <button className={styles.camBtn} onClick={zoomOut} title="Zoom Out">
-              −
+            <button
+              type="button"
+              className={`${styles.camBtn} ul-icon-interactive`}
+              onClick={zoomOut}
+              title="Zoom Out"
+              aria-label="Zoom Out"
+            >
+              <ZoomOut size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
             </button>
           </div>
 
@@ -992,7 +1042,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 }}
                 title="Toggle 3D Building Solar Shadow Simulation"
               >
-                <Sun size={14} />
+                <CloudSun size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
                 <span>Shadows: {shadowsActive ? 'ON' : 'OFF'}</span>
               </button>
 
@@ -1008,7 +1058,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 }}
                 title="Toggle Pune Wind Corridors & Stagnation Layer"
               >
-                <Wind size={14} />
+                <Wind size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
                 <span>Wind: {showWindCorridors ? 'ON' : 'OFF'}</span>
               </button>
 
@@ -1018,7 +1068,11 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 onClick={() => setMicroclimateExpanded(prev => !prev)}
                 title={microclimateExpanded ? 'Collapse Controller' : 'Expand Microclimate Analytics'}
               >
-                {microclimateExpanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                {microclimateExpanded ? (
+                  <ChevronDown size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                ) : (
+                  <ChevronUp size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                )}
               </button>
             </div>
 
@@ -1027,7 +1081,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
               <div className={styles.dockPanel}>
                 <div className={styles.dockHeader}>
                   <div className={styles.dockTitle}>
-                    <Sparkles size={14} color="#38bdf8" />
+                    <Sparkles size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} />
                     <span>Microclimate Simulator</span>
                   </div>
                   <button
@@ -1035,9 +1089,10 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                     className={styles.dockExpandToggle}
                     onClick={() => setMicroclimateExpanded(false)}
                     title="Close"
+                    aria-label="Close Microclimate Simulator"
                     style={{ width: 22, height: 22 }}
                   >
-                    ✕
+                    <X size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} />
                   </button>
                 </div>
 
@@ -1048,7 +1103,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                     className={`${styles.dockSegmentBtn} ${microclimateTab === 'shadow' ? styles.dockSegmentBtnActive : ''}`}
                     onClick={() => setMicroclimateTab('shadow')}
                   >
-                    <Sun size={13} color={microclimateTab === 'shadow' ? '#f59e0b' : '#94a3b8'} />
+                    <Sun size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} color={microclimateTab === 'shadow' ? ICON_COLORS.orange : ICON_COLORS.muted} />
                     <span>Solar Shadow</span>
                   </button>
                   <button
@@ -1056,7 +1111,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                     className={`${styles.dockSegmentBtn} ${microclimateTab === 'wind' ? styles.dockSegmentBtnActive : ''}`}
                     onClick={() => setMicroclimateTab('wind')}
                   >
-                    <Wind size={13} color={microclimateTab === 'wind' ? '#38bdf8' : '#94a3b8'} />
+                    <Wind size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} color={microclimateTab === 'wind' ? ICON_COLORS.cyan : ICON_COLORS.muted} />
                     <span>Wind Corridor</span>
                   </button>
                 </div>
@@ -1080,7 +1135,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                       <div className={styles.sliderLabelRow}>
                         <span>Simulated Sun Time (IST)</span>
                         <strong style={{ color: '#f59e0b' }}>
-                          <Clock size={11} style={{ display: 'inline', marginRight: 4 }} />
+                          <Clock size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} />
                           {formatHourIST(solarHour)}
                         </strong>
                       </div>
@@ -1235,7 +1290,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             <div className={styles.bannerSkyline} />
             <div className={styles.inspectorLocation}>
               <div className={styles.locName}>
-                <MapPin size={16} style={{ marginRight: '4px' }} />{' '}
+                <MapPinned size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} style={{ marginRight: '6px' }} />{' '}
                 {selectedWard ? cleanWardName(selectedWard.ward_name) : 'Select a Ward'}
               </div>
               <div className={styles.locSub}>
@@ -1261,7 +1316,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
           {/* Tab Body */}
           <div className={styles.inspectorBody}>
             {!selectedWard && (
-              <div style={{ color: '#94a3b8', fontSize: '0.82rem', padding: '1rem 0' }}>
+              <div className={styles.emptyInspector}>
                 Click any ward on the 3D map to inspect its real environmental data.
               </div>
             )}
@@ -1272,12 +1327,12 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 <>
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <Thermometer size={16} /> Predicted LST
+                      <ThermometerSun size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.orange} /> Predicted LST
                     </div>
                     <div className={styles.statRight}>
                       <span
                         className={styles.statVal}
-                        style={{ color: getHeatColor(selectedWard.mean_predicted_lst).css }}
+                        style={{ color: isDarkTheme ? '#F87171' : getHeatColor(selectedWard.mean_predicted_lst).css }}
                       >
                         {round2(selectedWard.mean_predicted_lst)} °C
                       </span>
@@ -1288,14 +1343,14 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                   {/* Live Air Temperature — clearly distinct from Predicted LST above */}
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <Wind size={16} /> Live Air Temp
+                      <CloudSun size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} /> Live Air Temp
                       <span className={styles.liveBadge}>LIVE</span>
                     </div>
                     <div className={styles.statRight}>
                       {liveDataLoaded ? (
                         selectedWardLiveTemp !== null ? (
                           <>
-                            <span className={styles.statVal} style={{ color: '#0284c7' }}>
+                            <span className={styles.statVal} style={{ color: isDarkTheme ? '#38BDF8' : '#0284c7' }}>
                               {selectedWardLiveTemp.toFixed(1)} °C
                             </span>
                             <span className={styles.liveDot} />
@@ -1310,10 +1365,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                   </div>
                   {/* Contextual note — kept small so it doesn't crowd the panel */}
                   {liveDataLoaded && selectedWardLiveTemp !== null && (
-                    <div style={{
-                      fontSize: '0.7rem', color: '#94a3b8', lineHeight: 1.4,
-                      padding: '0.25rem 0 0.5rem', borderBottom: '1px solid #f1f5f9'
-                    }}>
+                    <div className={styles.liveNoteBox}>
                       Live air temp (weather service) differs from predicted surface temp (our model).
                       Surface temp typically runs 5–15 °C higher over built-up areas at midday.
                     </div>
@@ -1321,7 +1373,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <Leaf size={16} /> NDVI (Vegetation)
+                      <Leaf size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.green} /> NDVI (Vegetation)
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>{round2(selectedWard.mean_ndvi)}</span>
@@ -1339,11 +1391,11 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                   {selectedWard && wardSatellite[selectedWard.ward_id] && (
                     <div className={styles.statRow}>
                       <div className={styles.statLeft}>
-                        <Satellite size={16} /> Live Sentinel-2
-                        <span className={styles.liveBadge} style={{ background: '#ecfdf5', color: '#059669', borderColor: '#a7f3d0' }}>10m optical</span>
+                        <Satellite size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.teal} /> Live Sentinel-2
+                        <span className={`${styles.liveBadge} ${styles.sentinelBadge}`}>10m optical</span>
                       </div>
                       <div className={styles.statRight}>
-                        <span className={styles.statVal} style={{ color: '#059669' }}>
+                        <span className={styles.statVal} style={{ color: isDarkTheme ? '#34D399' : '#059669' }}>
                           NDVI {wardSatellite[selectedWard.ward_id].ndvi?.toFixed(3) ?? '...'}
                         </span>
                         <span className={styles.liveDot} style={{ background: '#10b981' }} />
@@ -1353,16 +1405,22 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
                   {/* Live Air Quality (OpenAQ v3) */}
                   {airQuality && (
-                    <div className={styles.statRow}>
-                      <div className={styles.statLeft}>
-                        <Activity size={16} /> Air Quality (PM2.5)
-                        <span className={styles.liveBadge} style={{ background: '#fef3c7', color: '#b45309', borderColor: '#fde68a' }}>OpenAQ</span>
+                    <div className={`${styles.statRow} ${styles.airQualityRow}`}>
+                      <div className={`${styles.statLeft} ${styles.airQualityLeft}`}>
+                        <Wind size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.orange} />
+                        <span className={styles.airQualityLabel}>Air Quality (PM2.5)</span>
+                        <span className={`${styles.liveBadge} ${styles.openaqBadge} ${styles.airQualitySourceBadge}`}>
+                          OpenAQ
+                        </span>
                       </div>
-                      <div className={styles.statRight}>
-                        <span className={styles.statVal} style={{ color: '#d97706' }}>
+                      <div className={`${styles.statRight} ${styles.airQualityRight}`}>
+                        <span
+                          className={`${styles.statVal} ${styles.airQualityVal}`}
+                          style={{ color: isDarkTheme ? '#F1F5F9' : '#d97706' }}
+                        >
                           {airQuality.mean_pm25_ugm3} µg/m³
                         </span>
-                        <span className={`${styles.statBadge} ${styles.badgeAmber}`} style={{ background: '#fef3c7', color: '#b45309' }}>
+                        <span className={`${styles.statBadge} ${styles.badgeAmber} ${styles.airQualityStatusBadge}`}>
                           {airQuality.aqi_category}
                         </span>
                       </div>
@@ -1371,7 +1429,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <Building2 size={16} /> NDBI (Built-up)
+                      <Building2 size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.blue} /> NDBI (Built-up)
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>{round2(selectedWard.mean_ndbi)}</span>
@@ -1387,7 +1445,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <Users size={16} /> Population Density
+                      <Users size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.muted} /> Population Density
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>
@@ -1398,7 +1456,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <Target size={16} /> Priority Score
+                      <Target size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.red} /> Priority Score
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>
@@ -1409,7 +1467,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
                   <div className={styles.statRow}>
                     <div className={styles.statLeft}>
-                      <Map size={16} /> Area
+                      <Layers3 size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} /> Area
                     </div>
                     <div className={styles.statRight}>
                       <span className={styles.statVal}>{formatArea(selectedWard.pixel_count)} km²</span>
@@ -1420,23 +1478,23 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             })()}
 
             {selectedWard && activeTab === 'Land Cover' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>
+              <div className={styles.tabDetailList}>
+                <div className={styles.tabDetailHeading}>
                   Ward Composition:
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
+                <div className={styles.tabDetailRow}>
                   <span>Impervious / Concrete:</span>
                   <strong>{selectedWard.mean_predicted_lst > 39 ? '68%' : '44%'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
+                <div className={styles.tabDetailRow}>
                   <span>Tree Canopy:</span>
                   <strong>{selectedWard.mean_ndvi > 0.3 ? '32%' : '12%'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
+                <div className={styles.tabDetailRow}>
                   <span>Roads & Corridors:</span>
                   <strong>15%</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
+                <div className={styles.tabDetailRow}>
                   <span>Open / Bare Ground:</span>
                   <strong>{selectedWard.mean_predicted_lst > 39 ? '5%' : '9%'}</strong>
                 </div>
@@ -1444,9 +1502,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             )}
 
             {selectedWard && activeTab === 'Population' && (
-              <div
-                style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.78rem' }}
-              >
+              <div className={styles.tabDetailList}>
                 <div>
                   Est. Ward Population:{' '}
                   <strong>
@@ -1474,11 +1530,13 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
 
           {/* Action Buttons */}
           <div className={styles.actionBtnRow}>
-            <button className={styles.btnPrimary} onClick={() => setExplainOpen(true)}>
-              <Search size={16} style={{ marginRight: '6px' }} /> Why is it hot?
+            <button type="button" className={styles.btnWhyHot} onClick={() => setExplainOpen(true)}>
+              <BrainCircuit size={17} strokeWidth={2} className={styles.actionBtnIcon} />
+              <span>Why is it hot?</span>
             </button>
-            <button className={styles.btnGreen} onClick={() => setSimOpen(true)}>
-              <FlaskConical size={16} style={{ marginRight: '6px' }} /> What-if Simulation
+            <button type="button" className={styles.btnWhatIfSim} onClick={() => setSimOpen(true)}>
+              <FlaskConical size={17} strokeWidth={2} className={styles.actionBtnIcon} />
+              <span>What-if Simulation</span>
             </button>
             <button
               className={styles.btnOutline}
@@ -1488,7 +1546,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 if (alt) flyToWard(alt);
               }}
             >
-              <Scale size={16} style={{ marginRight: '6px' }} /> Compare
+              <GitCompareArrows size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} style={{ marginRight: '6px' }} /> Compare
             </button>
           </div>
         </div>
@@ -1501,7 +1559,10 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <Flame size={18} color="#ef4444" /> {showAllWards ? `All ${wardsData.length} Wards` : 'Top 5 Heat Priority Wards'}
+              <IconBadge tone="red" variant="heading">
+                <Flame size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+              </IconBadge>
+              <span>{showAllWards ? `All ${wardsData.length} Wards` : 'Top 5 Heat Priority Wards'}</span>
             </div>
             <span
               className={styles.cardAction}
@@ -1512,6 +1573,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
             </span>
           </div>
 
+          <div className={styles.tableScrollWrap}>
           <table className={styles.tableHotspots}>
             <thead>
               <tr>
@@ -1534,37 +1596,41 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                   <td className={styles.rankBadge}>#{idx + 1}</td>
                   <td className={styles.areaName}>{cleanWardName(ward.ward_name)}</td>
                   <td className={styles.lstHighlight}>{round2(ward.mean_predicted_lst)}</td>
-                  <td>{round2(ward.mean_ndvi)}</td>
+                  <td style={{ color: isOverview ? '#38BDF8' : undefined }}>{round2(ward.mean_ndvi)}</td>
                   <td>{round2(ward.mean_ndbi)}</td>
                 </tr>
               ))}
               {wardsData.length === 0 && (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', color: '#94a3b8', padding: '1rem' }}>
+                  <td colSpan={5} className={styles.tableEmptyCell}>
                     Loading ward data...
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* Card 2: Land Cover Composition */}
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <TrendingUp size={18} color="#3b82f6" /> Land Cover Composition (Pune)
+              <IconBadge tone="cyan" variant="heading">
+                <Layers3 size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+              </IconBadge>
+              <span>Land Cover Composition (Pune)</span>
             </div>
           </div>
 
           <div className={styles.donutWrap}>
-            <svg width="120" height="120" viewBox="0 0 100 100">
+            <svg width="132" height="132" viewBox="0 0 100 100">
               <circle cx="50" cy="50" r="38" fill="none" stroke="#ef4444" strokeWidth="18" strokeDasharray="114 238" strokeDashoffset="0" />
               <circle cx="50" cy="50" r="38" fill="none" stroke="#22c55e" strokeWidth="18" strokeDasharray="50 238" strokeDashoffset="-114" />
               <circle cx="50" cy="50" r="38" fill="none" stroke="#eab308" strokeWidth="18" strokeDasharray="29 238" strokeDashoffset="-164" />
               <circle cx="50" cy="50" r="38" fill="none" stroke="#3b82f6" strokeWidth="18" strokeDasharray="14 238" strokeDashoffset="-193" />
               <circle cx="50" cy="50" r="38" fill="none" stroke="#94a3b8" strokeWidth="18" strokeDasharray="31 238" strokeDashoffset="-207" />
-              <text x="50" y="54" textAnchor="middle" fontSize="13" fontWeight="700" fill="#0f172a">
+              <text x="50" y="54" textAnchor="middle" fontSize="13" fontWeight="700" className={styles.donutCenterText}>
                 100%
               </text>
             </svg>
@@ -1598,53 +1664,56 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <BarChart3 size={18} color="#8b5cf6" /> Average Metrics by Area Type
+              <IconBadge tone="blue" variant="heading">
+                <ChartNoAxesCombined size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+              </IconBadge>
+              <span>Average Metrics by Area Type</span>
             </div>
           </div>
 
           <div className={styles.barChartWrap}>
-            <svg width="100%" height="130" viewBox="0 0 280 120">
-              <line x1="25" y1="20" x2="270" y2="20" stroke="#f1f5f9" />
-              <line x1="25" y1="50" x2="270" y2="50" stroke="#f1f5f9" />
-              <line x1="25" y1="80" x2="270" y2="80" stroke="#f1f5f9" />
-              <line x1="25" y1="100" x2="270" y2="100" stroke="#cbd5e1" />
-              <text x="5" y="24" fontSize="8" fill="#94a3b8">40</text>
-              <text x="5" y="54" fontSize="8" fill="#94a3b8">25</text>
-              <text x="5" y="84" fontSize="8" fill="#94a3b8">10</text>
-              <text x="10" y="103" fontSize="8" fill="#94a3b8">0</text>
-              <rect x="35" y="42" width="10" height="58" fill="#3b82f6" rx="2" />
+            <svg width="100%" height="160" viewBox="0 0 280 120">
+              <line x1="25" y1="20" x2="270" y2="20" className={styles.chartGridLine} />
+              <line x1="25" y1="50" x2="270" y2="50" className={styles.chartGridLine} />
+              <line x1="25" y1="80" x2="270" y2="80" className={styles.chartGridLine} />
+              <line x1="25" y1="100" x2="270" y2="100" className={styles.chartAxisLine} />
+              <text x="5" y="24" fontSize="8" className={styles.chartAxisText}>40</text>
+              <text x="5" y="54" fontSize="8" className={styles.chartAxisText}>25</text>
+              <text x="5" y="84" fontSize="8" className={styles.chartAxisText}>10</text>
+              <text x="10" y="103" fontSize="8" className={styles.chartAxisText}>0</text>
+              <rect x="35" y="42" width="10" height="58" fill="#38bdf8" rx="2" />
               <rect x="47" y="32" width="10" height="68" fill="#f59e0b" rx="2" />
               <rect x="59" y="18" width="10" height="82" fill="#ef4444" rx="2" />
               <rect x="71" y="28" width="10" height="72" fill="#10b981" rx="2" />
-              <text x="58" y="114" textAnchor="middle" fontSize="8" fill="#64748b">LST (°C)</text>
-              <rect x="98" y="82" width="10" height="18" fill="#3b82f6" rx="2" />
+              <text x="58" y="114" textAnchor="middle" fontSize="8" className={styles.chartGroupLabel}>LST (°C)</text>
+              <rect x="98" y="82" width="10" height="18" fill="#38bdf8" rx="2" />
               <rect x="110" y="78" width="10" height="22" fill="#f59e0b" rx="2" />
               <rect x="122" y="65" width="10" height="35" fill="#ef4444" rx="2" />
               <rect x="134" y="76" width="10" height="24" fill="#10b981" rx="2" />
-              <text x="121" y="114" textAnchor="middle" fontSize="8" fill="#64748b">NDVI (×100)</text>
-              <rect x="160" y="72" width="10" height="28" fill="#3b82f6" rx="2" />
+              <text x="121" y="114" textAnchor="middle" fontSize="8" className={styles.chartGroupLabel}>NDVI (×100)</text>
+              <rect x="160" y="72" width="10" height="28" fill="#38bdf8" rx="2" />
               <rect x="172" y="68" width="10" height="32" fill="#f59e0b" rx="2" />
               <rect x="184" y="52" width="10" height="48" fill="#ef4444" rx="2" />
               <rect x="196" y="64" width="10" height="36" fill="#10b981" rx="2" />
-              <text x="183" y="114" textAnchor="middle" fontSize="8" fill="#64748b">NDBI (×100)</text>
-              <rect x="220" y="72" width="10" height="28" fill="#3b82f6" rx="2" />
+              <text x="183" y="114" textAnchor="middle" fontSize="8" className={styles.chartGroupLabel}>NDBI (×100)</text>
+              <rect x="220" y="72" width="10" height="28" fill="#38bdf8" rx="2" />
               <rect x="232" y="66" width="10" height="34" fill="#f59e0b" rx="2" />
               <rect x="244" y="48" width="10" height="52" fill="#ef4444" rx="2" />
               <rect x="256" y="62" width="10" height="38" fill="#10b981" rx="2" />
-              <text x="243" y="114" textAnchor="middle" fontSize="8" fill="#64748b">Pop (/1000)</text>
+              <text x="243" y="114" textAnchor="middle" fontSize="8" className={styles.chartGroupLabel}>Pop (/1000)</text>
             </svg>
-            <div style={{ display: 'flex', gap: '0.6rem', fontSize: '0.68rem', justifyContent: 'center' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                <span style={{ width: 8, height: 8, background: '#3b82f6', borderRadius: 2 }} /> Residential
+            <div className={styles.barLegend}>
+              <span className={styles.barLegendItem}>
+                <span className={styles.barLegendDot} style={{ background: '#38bdf8' }} /> Residential
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                <span style={{ width: 8, height: 8, background: '#f59e0b', borderRadius: 2 }} /> Commercial
+              <span className={styles.barLegendItem}>
+                <span className={styles.barLegendDot} style={{ background: '#f59e0b' }} /> Commercial
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                <span style={{ width: 8, height: 8, background: '#ef4444', borderRadius: 2 }} /> Industrial
+              <span className={styles.barLegendItem}>
+                <span className={styles.barLegendDot} style={{ background: '#ef4444' }} /> Industrial
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                <span style={{ width: 8, height: 8, background: '#10b981', borderRadius: 2 }} /> Mixed
+              <span className={styles.barLegendItem}>
+                <span className={styles.barLegendDot} style={{ background: '#10b981' }} /> Mixed
               </span>
             </div>
           </div>
@@ -1654,45 +1723,28 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         <div className={styles.gridCard}>
           <div className={styles.cardHeader}>
             <div className={styles.cardTitle}>
-              <Bot size={18} color="#10b981" /> Ask UrbanLensAI
+              <IconBadge tone="purple" variant="heading">
+                <Bot size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+              </IconBadge>
+              <span>Ask UrbanLensAI</span>
             </div>
           </div>
 
           <div className={styles.chatContainer}>
             {/* Scrollable message history */}
-            <div
-              ref={chatScrollRef}
-              style={{
-                flex: 1,
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.5rem',
-                padding: '0.25rem 0',
-                minHeight: 0,
-              }}
-            >
+            <div ref={chatScrollRef} className={styles.chatHistory}>
               {chatMessages.map((msg, i) => (
                 <div
                   key={i}
-                  style={{
-                    alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
-                    maxWidth: '88%',
-                    padding: '0.45rem 0.75rem',
-                    borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-                    background: msg.role === 'user' ? '#3b82f6' : '#f1f5f9',
-                    color: msg.role === 'user' ? '#fff' : '#1e293b',
-                    fontSize: '0.76rem',
-                    lineHeight: 1.45,
-                    wordBreak: 'break-word',
-                  }}
+                  className={`${styles.chatBubble} ${msg.role === 'user' ? styles.chatBubbleUser : styles.chatBubbleAi}`}
                 >
                   {msg.text}
                 </div>
               ))}
               {chatLoading && (
-                <div style={{ alignSelf: 'flex-start', fontSize: '0.76rem', color: '#94a3b8', padding: '0.35rem 0.75rem' }}>
-                  ✦ Thinking…
+                <div className={styles.chatThinking} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <LoaderCircle size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} color={ICON_COLORS.teal} />
+                  <span>Thinking…</span>
                 </div>
               )}
             </div>
@@ -1734,8 +1786,12 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                 onChange={e => setChatInput(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
               />
-              <button className={styles.chatSendBtn} onClick={() => handleSendMessage()}>
-                {chatLoading ? '…' : '➤'}
+              <button className={styles.chatSendBtn} onClick={() => handleSendMessage()} aria-label="Send message">
+                {chatLoading ? (
+                  <LoaderCircle size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                ) : (
+                  <SendHorizontal size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                )}
               </button>
             </div>
 
@@ -1753,66 +1809,72 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         <div className={styles.modalBackdrop} onClick={() => setExplainOpen(false)}>
           <div className={styles.modalBox} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <div className={styles.modalTitle}>
-                🔍 Why is {cleanWardName(selectedWard.ward_name)} so hot? {'('}
-                {round2(selectedWard.mean_predicted_lst)} °C{')'}
+              <div className={styles.modalTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <Search size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} />
+                <span>
+                  Why is {cleanWardName(selectedWard.ward_name)} so hot? {'('}
+                  {round2(selectedWard.mean_predicted_lst)} °C{')'}
+                </span>
               </div>
-              <button className={styles.modalClose} onClick={() => setExplainOpen(false)}>
-                ✕
+              <button className={styles.modalClose} onClick={() => setExplainOpen(false)} aria-label="Close modal">
+                <X size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
               </button>
             </div>
             <div className={styles.modalContent}>
-              <p style={{ color: '#475569', lineHeight: 1.5 }}>
+              <p className={styles.modalExplainDesc}>
                 Our Random Forest model + SHAP TreeExplainer decomposed the temperature drivers
                 for <strong>{cleanWardName(selectedWard.ward_name)}</strong>:
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                  <div className={styles.modalBarRow}>
                     <span>NDBI (Impervious concrete & asphalt):</span>
                     <strong style={{ color: '#ef4444' }}>+2.45 °C warming</strong>
                   </div>
-                  <div style={{ background: '#fee2e2', height: 8, borderRadius: 4, marginTop: 4 }}>
+                  <div className={styles.modalBarTrack} style={{ background: '#fee2e2' }}>
                     <div style={{ background: '#ef4444', width: '85%', height: '100%', borderRadius: 4 }} />
                   </div>
                 </div>
 
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                  <div className={styles.modalBarRow}>
                     <span>NDVI deficit (Lack of tree canopy):</span>
                     <strong style={{ color: '#f97316' }}>+1.80 °C warming</strong>
                   </div>
-                  <div style={{ background: '#ffedd5', height: 8, borderRadius: 4, marginTop: 4 }}>
+                  <div className={styles.modalBarTrack} style={{ background: '#ffedd5' }}>
                     <div style={{ background: '#f97316', width: '70%', height: '100%', borderRadius: 4 }} />
                   </div>
                 </div>
 
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                  <div className={styles.modalBarRow}>
                     <span>Elevation (558m river plain):</span>
                     <strong style={{ color: '#eab308' }}>+0.55 °C warming</strong>
                   </div>
-                  <div style={{ background: '#fef3c7', height: 8, borderRadius: 4, marginTop: 4 }}>
+                  <div className={styles.modalBarTrack} style={{ background: '#fef3c7' }}>
                     <div style={{ background: '#eab308', width: '35%', height: '100%', borderRadius: 4 }} />
                   </div>
                 </div>
 
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                  <div className={styles.modalBarRow}>
                     <span>NDWI (Low moisture content):</span>
                     <strong style={{ color: '#38bdf8' }}>+0.32 °C warming</strong>
                   </div>
-                  <div style={{ background: '#e0f2fe', height: 8, borderRadius: 4, marginTop: 4 }}>
+                  <div className={styles.modalBarTrack} style={{ background: '#e0f2fe' }}>
                     <div style={{ background: '#0284c7', width: '20%', height: '100%', borderRadius: 4 }} />
                   </div>
                 </div>
               </div>
 
-              <div style={{ background: '#f0fdf4', padding: '0.75rem', borderRadius: 8, border: '1px solid #bbf7d0', color: '#166534', fontSize: '0.8rem' }}>
-                💡 <strong>Mitigation Recommendation:</strong> Converting 15% of open roofs and
-                transit medians to green infrastructure would reduce surface temperatures by{' '}
-                <strong>~2.1 °C</strong> in this ward.
+              <div className={styles.modalRecBox} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                <Sparkles size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.green} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  <strong>Mitigation Recommendation:</strong> Converting 15% of open roofs and
+                  transit medians to green infrastructure would reduce surface temperatures by{' '}
+                  <strong>~2.1 °C</strong> in this ward.
+                </span>
               </div>
             </div>
           </div>
@@ -1824,11 +1886,12 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
         <div className={styles.modalBackdrop} onClick={() => setSimOpen(false)}>
           <div className={styles.modalBox} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <div className={styles.modalTitle}>
-                🧪 What-if Simulation: {cleanWardName(selectedWard.ward_name)}
+              <div className={styles.modalTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <FlaskConical size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.teal} />
+                <span>What-if Simulation: {cleanWardName(selectedWard.ward_name)}</span>
               </div>
-              <button className={styles.modalClose} onClick={() => setSimOpen(false)}>
-                ✕
+              <button className={styles.modalClose} onClick={() => setSimOpen(false)} aria-label="Close modal">
+                <X size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
               </button>
             </div>
             <div className={styles.modalContent}>
@@ -1843,7 +1906,7 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
                   step="0.05"
                   value={simTreeDelta}
                   onChange={e => setSimTreeDelta(parseFloat(e.target.value))}
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', accentColor: '#34D399' }}
                 />
               </div>
 
@@ -1852,12 +1915,12 @@ export default function DigitalTwin3D({ mode = 'overview' }: DigitalTwin3DProps)
               </button>
 
               {simResult && (
-                <div style={{ background: '#ecfdf5', padding: '0.85rem', borderRadius: 8, border: '1px solid #a7f3d0' }}>
-                  <div style={{ fontSize: '0.82rem', color: '#065f46' }}>
+                <div className={styles.modalSimResultBox}>
+                  <div className={styles.modalSimBaseline}>
                     Current Baseline LST:{' '}
                     <strong>{round2(selectedWard.mean_predicted_lst)} °C</strong>
                   </div>
-                  <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#047857', marginTop: 4 }}>
+                  <div className={styles.modalSimProjected}>
                     Simulated LST: {simResult.newLst} °C (Cooling Effect: -{simResult.deltaC} °C)
                   </div>
                 </div>

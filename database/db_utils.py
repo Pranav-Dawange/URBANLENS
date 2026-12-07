@@ -1101,72 +1101,50 @@ _OPEN_METEO_CLIENT = httpx.Client(
 )
 
 
-def get_live_temperature(lat: float, lon: float) -> float | None:
+def _fetch_open_meteo_temperatures(coords: list[tuple[float, float]]) -> list[float | None]:
     """
-    Fetch the current 2m air temperature ( deg C) from the Open-Meteo free API.
-
-    IMPORTANT -- This is LIVE AIR TEMPERATURE from a public weather API.
-    ======================================================================
-    It is NOT an output of the UrbanLensAI Random Forest model.
-    It is NOT Land Surface Temperature (LST).
-
-    Land Surface Temperature (mean_predicted_lst) and this value are two
-    fundamentally different physical quantities:
-    - LST measures how hot the *ground surface* is (satellite-derived).
-    - Air temperature at 2m measures ambient air in the shade.
-    LST typically runs 5--15 deg C higher than air temperature over built-up
-    surfaces, especially at midday.  The two will naturally differ and
-    should NOT be compared or merged into a single number.
-
-    Parameters
-    ----------
-    lat : float
-        WGS-84 latitude of the query point.
-    lon : float
-        WGS-84 longitude of the query point.
-
-    Returns
-    -------
-    float or None
-        Current temperature at 2m above ground in degrees Celsius.
-        Returns None (with a log message) if the API is unreachable,
-        times out, or returns an unexpected response.  NEVER raises.
-
-    API
-    ---
-    Open-Meteo (https://open-meteo.com/) -- free tier, no API key required.
-    Endpoint: GET /v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m
-    Timeout: 5 seconds (hard limit to protect endpoint latency).
+    Fetch current 2m air temperature for one or more (lat, lon) pairs from Open-Meteo.
+    Uses a per-call IPv4 client (thread-safe) and batch coordinates so all 15 wards
+    resolve in a single fast HTTP request instead of hammering Open-Meteo concurrently.
     """
+    if not coords:
+        return []
+
+    lats = ",".join(f"{lat:.6f}" for lat, _ in coords)
+    lons = ",".join(f"{lon:.6f}" for _, lon in coords)
     api_url = (
         "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={lat:.6f}&longitude={lon:.6f}"
-        "&current=temperature_2m"
+        f"?latitude={lats}&longitude={lons}&current=temperature_2m"
     )
     try:
-        resp = _OPEN_METEO_CLIENT.get(api_url)
-        resp.raise_for_status()
-        data = resp.json()
-        temp = data["current"]["temperature_2m"]
-        return float(temp)
-    except httpx.TimeoutException:
-        print(
-            f"[WARN] get_live_temperature({lat:.4f}, {lon:.4f}): "
-            "Open-Meteo API timed out after 5 s -- returning None."
-        )
-        return None
-    except httpx.HTTPStatusError as exc:
-        print(
-            f"[WARN] get_live_temperature({lat:.4f}, {lon:.4f}): "
-            f"HTTP {exc.response.status_code} from Open-Meteo -- returning None."
-        )
-        return None
+        with httpx.Client(
+            transport=httpx.HTTPTransport(local_address="0.0.0.0"),
+            timeout=httpx.Timeout(8.0, connect=4.0),
+        ) as client:
+            resp = client.get(api_url)
+            resp.raise_for_status()
+            data = resp.json()
+
+        items = data if isinstance(data, list) else [data]
+        temps: list[float | None] = []
+        for idx in range(len(coords)):
+            if idx < len(items) and isinstance(items[idx], dict):
+                val = items[idx].get("current", {}).get("temperature_2m")
+                temps.append(float(val) if val is not None else None)
+            else:
+                temps.append(None)
+        return temps
     except Exception as exc:
         print(
-            f"[WARN] get_live_temperature({lat:.4f}, {lon:.4f}): "
-            f"Unexpected error ({type(exc).__name__}: {exc}) -- returning None."
+            f"[WARN] _fetch_open_meteo_temperatures({len(coords)} coords): "
+            f"{type(exc).__name__}: {exc}"
         )
-        return None
+        return [None] * len(coords)
+
+
+def get_live_temperature(lat: float, lon: float) -> float | None:
+    """Fetch the current 2m air temperature (deg C) from Open-Meteo. NEVER raises."""
+    return _fetch_open_meteo_temperatures([(lat, lon)])[0]
 
 
 # =============================================================
@@ -1176,40 +1154,22 @@ def get_live_temperature_cached(
     ward_id: str, lat: float, lon: float
 ) -> tuple[float | None, bool]:
     """
-    Return the live 2m air temperature for a ward, using an in-memory
-    TTL cache to avoid repeated Open-Meteo API calls.
-
-    The cache TTL is LIVE_TEMP_CACHE_TTL_SECONDS (default: 600 s = 10 min).
-    Weather changes slowly enough that this cadence is more than sufficient,
-    and it protects the Open-Meteo free tier from unnecessary load.
-
-    Parameters
-    ----------
-    ward_id : str
-        Ward identifier (used as the cache key).
-    lat : float
-        WGS-84 latitude of the ward centroid.
-    lon : float
-        WGS-84 longitude of the ward centroid.
-
-    Returns
-    -------
-    (temperature_c, from_cache)
-        temperature_c -- float  deg C, or None if the API was unreachable.
-        from_cache    -- True when the value was served from the TTL cache.
+    Return the live 2m air temperature for a ward, using an in-memory TTL cache.
+    Only non-None readings are cached so transient API failures recover cleanly.
     """
     now = datetime.datetime.utcnow()
 
-    # Cache hit -- check expiry
+    # Cache hit -- check expiry and skip poisoned None entries
     if ward_id in _LIVE_TEMP_CACHE:
         cached_temp, expires_at = _LIVE_TEMP_CACHE[ward_id]
-        if now < expires_at:
+        if cached_temp is not None and now < expires_at:
             return cached_temp, True
 
     # Cache miss -- call the Open-Meteo API
     temp = get_live_temperature(lat, lon)
-    expires_at = now + datetime.timedelta(seconds=LIVE_TEMP_CACHE_TTL_SECONDS)
-    _LIVE_TEMP_CACHE[ward_id] = (temp, expires_at)
+    if temp is not None:
+        expires_at = now + datetime.timedelta(seconds=LIVE_TEMP_CACHE_TTL_SECONDS)
+        _LIVE_TEMP_CACHE[ward_id] = (temp, expires_at)
     return temp, False
 
 
@@ -1280,25 +1240,40 @@ def get_all_wards_with_live_temp() -> list[dict]:
     # Load centroids from GeoJSON (no-op after first call)
     centroids = _load_ward_centroids()
 
-    def _resolve_ward_temp(w: dict) -> tuple[float | None, bool]:
-        wid = w["ward_id"]
-        cent = centroids.get(wid, {})
-        c_lat = cent.get("lat")
-        c_lon = cent.get("lon")
-        if c_lat is not None and c_lon is not None:
-            return get_live_temperature_cached(wid, c_lat, c_lon)
-        return None, False
+    now = datetime.datetime.utcnow()
+    temp_map: dict[str, tuple[float | None, bool]] = {}
+    uncached: list[tuple[str, float, float]] = []
 
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        temp_results = list(pool.map(_resolve_ward_temp, wards))
+    for w in wards:
+        wid = w["ward_id"]
+        cached = _LIVE_TEMP_CACHE.get(wid)
+        if cached is not None and cached[0] is not None and now < cached[1]:
+            temp_map[wid] = (cached[0], True)
+            continue
+
+        cent = centroids.get(wid, {})
+        c_lat = cent.get("lat") if cent.get("lat") is not None else w.get("centroid_lat")
+        c_lon = cent.get("lon") if cent.get("lon") is not None else w.get("centroid_lon")
+        if c_lat is not None and c_lon is not None:
+            uncached.append((wid, float(c_lat), float(c_lon)))
+        else:
+            temp_map[wid] = (None, False)
+
+    if uncached:
+        batch_temps = _fetch_open_meteo_temperatures([(lat, lon) for _, lat, lon in uncached])
+        expires_at = now + datetime.timedelta(seconds=LIVE_TEMP_CACHE_TTL_SECONDS)
+        for (wid, _, _), temp in zip(uncached, batch_temps):
+            if temp is not None:
+                _LIVE_TEMP_CACHE[wid] = (temp, expires_at)
+            temp_map[wid] = (temp, False)
 
     results: list[dict] = []
-    for w, (live_temp, from_cache) in zip(wards, temp_results):
+    for w in wards:
         wid = w["ward_id"]
+        live_temp, from_cache = temp_map.get(wid, (None, False))
         cent  = centroids.get(wid, {})
-        c_lat = cent.get("lat")
-        c_lon = cent.get("lon")
+        c_lat = cent.get("lat") if cent.get("lat") is not None else w.get("centroid_lat")
+        c_lon = cent.get("lon") if cent.get("lon") is not None else w.get("centroid_lon")
 
         results.append({
             # Identity

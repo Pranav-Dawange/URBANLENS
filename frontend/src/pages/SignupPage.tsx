@@ -11,13 +11,14 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Mail,
-  Lock,
+  LockKeyhole,
   Eye,
   EyeOff,
-  AlertCircle,
-  CheckCircle2,
+  CircleAlert,
+  CircleCheck,
   Scan,
 } from 'lucide-react';
+import { ICON_SIZES, ICON_STROKE } from '../components/IconSystem';
 import { useAuth } from '../context/AuthContext';
 import styles from './auth.module.css';
 
@@ -163,7 +164,7 @@ export default function SignupPage() {
         {/* Error banner */}
         {error && (
           <div className={styles.errorBanner} role="alert" id="signup-error">
-            <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <CircleAlert size={ICON_SIZES.md} strokeWidth={ICON_STROKE} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>{error}</span>
           </div>
         )}
@@ -171,7 +172,7 @@ export default function SignupPage() {
         {success ? (
           <div style={{ textAlign: 'center', margin: '2rem 0' }} id="signup-success-screen">
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1rem' }}>
-              <CheckCircle2 size={56} color="#20b2aa" />
+              <CircleCheck size={52} strokeWidth={ICON_STROKE} color="#2DD4BF" />
             </div>
             <h3 style={{ color: '#e2f0f9', fontSize: '1.25rem', marginBottom: '0.75rem', fontWeight: 600 }}>Account created successfully</h3>
             <p style={{ color: 'rgba(148, 185, 210, 0.7)', fontSize: '0.9rem', marginBottom: '2rem', lineHeight: 1.5 }}>
@@ -188,7 +189,7 @@ export default function SignupPage() {
             <div className={styles.field}>
               <label htmlFor="signup-email" className={styles.label}>Email address</label>
               <div className={styles.inputWrapper}>
-                <Mail size={16} className={styles.inputIcon} />
+                <Mail size={ICON_SIZES.md} strokeWidth={ICON_STROKE} className={styles.inputIcon} />
                 <input
                   id="signup-email"
                   type="email"
@@ -207,7 +208,7 @@ export default function SignupPage() {
               </div>
               {emailErr && (
                 <p className={styles.fieldError} role="alert">
-                  <AlertCircle size={12} />
+                  <CircleAlert size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} />
                   {emailErr}
                 </p>
               )}
@@ -217,7 +218,7 @@ export default function SignupPage() {
             <div className={styles.field}>
               <label htmlFor="signup-password" className={styles.label}>Password</label>
               <div className={styles.inputWrapper}>
-                <Lock size={16} className={styles.inputIcon} />
+                <LockKeyhole size={ICON_SIZES.md} strokeWidth={ICON_STROKE} className={styles.inputIcon} />
                 <input
                   id="signup-password"
                   type={showPassword ? 'text' : 'password'}
@@ -242,14 +243,18 @@ export default function SignupPage() {
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   tabIndex={-1}
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showPassword ? (
+                    <EyeOff size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  ) : (
+                    <Eye size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  )}
                 </button>
               </div>
 
 
               {passwordErr && (
                 <p className={styles.fieldError} role="alert">
-                  <AlertCircle size={12} />
+                  <CircleAlert size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} />
                   {passwordErr}
                 </p>
               )}
@@ -259,7 +264,7 @@ export default function SignupPage() {
             <div className={styles.field}>
               <label htmlFor="signup-confirm" className={styles.label}>Confirm password</label>
               <div className={styles.inputWrapper}>
-                <Lock size={16} className={styles.inputIcon} />
+                <LockKeyhole size={ICON_SIZES.md} strokeWidth={ICON_STROKE} className={styles.inputIcon} />
                 <input
                   id="signup-confirm"
                   type={showConfirm ? 'text' : 'password'}
@@ -282,12 +287,16 @@ export default function SignupPage() {
                   aria-label={showConfirm ? 'Hide password' : 'Show password'}
                   tabIndex={-1}
                 >
-                  {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showConfirm ? (
+                    <EyeOff size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  ) : (
+                    <Eye size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  )}
                 </button>
               </div>
               {confirmErr && (
                 <p className={styles.fieldError} role="alert">
-                  <AlertCircle size={12} />
+                  <CircleAlert size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} />
                   {confirmErr}
                 </p>
               )}

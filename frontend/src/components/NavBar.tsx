@@ -1,11 +1,23 @@
+import { useLocation } from 'react-router-dom';
 import styles from './NavBar.module.css';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Menu } from 'lucide-react';
+import { ICON_SIZES, ICON_STROKE } from './IconSystem';
 
 interface NavBarProps {
   backendStatus: 'checking' | 'connected' | 'error';
+  onToggleMobileNav?: () => void;
 }
 
-export default function NavBar({ backendStatus }: NavBarProps) {
+export default function NavBar({ backendStatus, onToggleMobileNav }: NavBarProps) {
+  const { pathname } = useLocation();
+  const isDarkTwinRoute =
+    pathname === '/' ||
+    pathname === '/3d-digital-twin' ||
+    pathname === '/area-analysis' ||
+    pathname === '/compare-areas' ||
+    pathname === '/what-if' ||
+    pathname === '/budget-allocator' ||
+    pathname === '/ask-urbanlensai';
   const statusLabel =
     backendStatus === 'connected'
       ? 'Backend Connected'
@@ -21,16 +33,26 @@ export default function NavBar({ backendStatus }: NavBarProps) {
       : styles.statusChecking;
 
   return (
-    <header className={styles.headerWrapper}>
+    <header className={`${styles.headerWrapper} ${isDarkTwinRoute ? styles.headerDark : ''}`}>
       {/* Sleek top brand accent border */}
-      <div className={styles.topAccentBar} />
+      {!isDarkTwinRoute && <div className={styles.topAccentBar} />}
 
       {/* Main Top Nav */}
       <nav className={styles.nav}>
         {/* Brand Group */}
         <div className={styles.brandGroup}>
+          {isDarkTwinRoute && onToggleMobileNav && (
+            <button
+              type="button"
+              className={styles.mobileMenuBtn}
+              onClick={onToggleMobileNav}
+              aria-label="Toggle navigation menu"
+            >
+              <Menu size={ICON_SIZES.lg} strokeWidth={ICON_STROKE} />
+            </button>
+          )}
           <div className={styles.brandIconWrap} title="UrbanLensAI">
-            <Sparkles size={18} className={styles.brandIcon} />
+            <Sparkles size={ICON_SIZES.lg} strokeWidth={ICON_STROKE} className={styles.brandIcon} />
           </div>
           <div className={styles.titleStack}>
             <div className={styles.platformSub}>

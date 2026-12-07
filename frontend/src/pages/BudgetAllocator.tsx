@@ -1,23 +1,35 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import {
   Download,
   RotateCcw,
-  AlertTriangle,
+  CircleAlert,
   Info,
-  Check,
+  CircleCheck,
   ChevronDown,
   X,
-  Layers,
+  Layers3,
   ArrowUpDown,
-  BarChart3,
-  MapPin,
+  ChartNoAxesCombined,
+  MapPinned,
   SlidersHorizontal,
   Sparkles,
   ShieldCheck,
+  ShieldAlert,
   Coins,
-  TrendingDown,
-  Building2,
+  Snowflake,
+  Wallet,
+  Scale,
+  Users,
+  Trees,
+  House,
+  Route,
+  Droplets,
+  BusFront,
+  CalendarDays,
+  LoaderCircle,
+  Target,
 } from 'lucide-react';
+import { ICON_SIZES, ICON_STROKE, ICON_COLORS, IconBadge } from '../components/IconSystem';
 import { MapContainer, TileLayer, GeoJSON, useMap, ZoomControl } from 'react-leaflet';
 import L, { type Layer } from 'leaflet';
 
@@ -91,14 +103,23 @@ const INTERVENTION_CONFIG: Record<
   },
 };
 
+const INTERVENTION_ICONS: Record<string, (color: string) => ReactNode> = {
+  urban_forestry: (color) => <Trees size={13} strokeWidth={ICON_STROKE} color={color} />,
+  cool_roofs: (color) => <House size={13} strokeWidth={ICON_STROKE} color={color} />,
+  cool_pavements: (color) => <Route size={13} strokeWidth={ICON_STROKE} color={color} />,
+  water_mist: (color) => <Droplets size={13} strokeWidth={ICON_STROKE} color={color} />,
+  green_transit: (color) => <BusFront size={13} strokeWidth={ICON_STROKE} color={color} />,
+};
+
 const STRATEGIES: Array<{
   key: 'equity' | 'vulnerable' | 'utilitarian' | 'cooling';
   label: string;
+  icon: ReactNode;
 }> = [
-  { key: 'equity', label: 'Equitable Distribution' },
-  { key: 'vulnerable', label: 'Vulnerable Population' },
-  { key: 'utilitarian', label: 'Citizen Density Focus' },
-  { key: 'cooling', label: 'Maximum Thermal Cooling' },
+  { key: 'equity', label: 'Equitable Distribution', icon: <Scale size={13} strokeWidth={ICON_STROKE} /> },
+  { key: 'vulnerable', label: 'Vulnerable Population', icon: <ShieldAlert size={13} strokeWidth={ICON_STROKE} /> },
+  { key: 'utilitarian', label: 'Citizen Density Focus', icon: <Users size={13} strokeWidth={ICON_STROKE} /> },
+  { key: 'cooling', label: 'Maximum Thermal Cooling', icon: <Snowflake size={13} strokeWidth={ICON_STROKE} /> },
 ];
 
 const PRESETS = [
@@ -567,14 +588,14 @@ export default function BudgetAllocator() {
       <div className={styles.pageWrap}>
         <div className={styles.headerRow}>
           <div className={styles.titleArea}>
-            <div style={{ width: '220px', height: '24px', background: '#e2e8f0', borderRadius: '8px' }} />
-            <div style={{ width: '340px', height: '36px', background: '#e2e8f0', borderRadius: '12px' }} />
+            <div style={{ width: '220px', height: '24px', background: '#15233A', borderRadius: '6px' }} />
+            <div style={{ width: '340px', height: '32px', background: '#111D31', borderRadius: '8px' }} />
           </div>
         </div>
-        <div style={{ height: '140px', background: '#ffffff', borderRadius: '20px', border: '1px solid #e2e8f0' }} />
+        <div style={{ height: '140px', background: '#111D31', borderRadius: '10px', border: '1px solid #263650' }} />
         <div className={styles.bentoGrid}>
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} style={{ height: '90px', background: '#ffffff', borderRadius: '18px', border: '1px solid #e2e8f0' }} />
+            <div key={i} style={{ height: '94px', background: '#111D31', borderRadius: '10px', border: '1px solid #263650' }} />
           ))}
         </div>
       </div>
@@ -592,7 +613,7 @@ export default function BudgetAllocator() {
         <div className={styles.titleArea}>
           <div className={styles.badgeRow}>
             <span className={styles.labBadge}>
-              <Sparkles size={12} />
+              <Sparkles size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} />
               COOLING OPTIMIZER
             </span>
             <span className={styles.fileRefBadge}>
@@ -601,10 +622,7 @@ export default function BudgetAllocator() {
           </div>
 
           <h1 className={styles.mainTitle}>
-            <span className={styles.iconGradient}>
-              <Building2 size={22} />
-            </span>
-            Ward Budget Allocator & Cooling Optimizer
+            Budget Allocator
           </h1>
           <p className={styles.mainSubtitle}>
             Allocates municipal cooling capital based on UrbanLensAI's Random Forest heat-vulnerability prioritization. All cooling figures are model-based projections.
@@ -620,12 +638,12 @@ export default function BudgetAllocator() {
           >
             {exportSuccess ? (
               <>
-                <Check size={14} style={{ color: '#16a34a' }} />
+                <CircleCheck size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} color={ICON_COLORS.green} />
                 <span>Exported (.CSV)!</span>
               </>
             ) : (
               <>
-                <Download size={14} />
+                <Download size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
                 <span>Export Allocation Plan (CSV)</span>
               </>
             )}
@@ -637,13 +655,13 @@ export default function BudgetAllocator() {
       {errorMessage && (
         <div className={styles.errorCard} role="alert">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <AlertTriangle size={18} />
+            <CircleAlert size={ICON_SIZES.lg} strokeWidth={ICON_STROKE} color={ICON_COLORS.red} />
             <span>
               <strong>Optimization Error:</strong> {errorMessage}
             </span>
           </div>
           <button className={styles.exportBtn} style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }} onClick={() => executeSolve()}>
-            <RotateCcw size={13} style={{ display: 'inline', marginRight: '4px' }} />
+            <RotateCcw size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} style={{ display: 'inline', marginRight: '4px' }} />
             Retry
           </button>
         </div>
@@ -656,10 +674,31 @@ export default function BudgetAllocator() {
           {/* Budget Dial */}
           <div className={styles.budgetBlock}>
             <div className={styles.budgetHeader}>
-              <span className={styles.deckLabel}>Total Budget</span>
-              <div className={styles.bigBudgetValue}>
-                <span>₹ {budgetCr.toFixed(1)}</span>
-                <span style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 600 }}>Cr</span>
+              <span className={styles.deckLabel} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Wallet size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} color={ICON_COLORS.teal} />
+                Total Budget
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                <div className={styles.bigBudgetValue}>
+                  <span>₹ {budgetCr.toFixed(1)}</span>
+                  <span className={styles.budgetValueUnit}>Cr</span>
+                </div>
+                <div className={styles.budgetInputBadge}>
+                  <span>₹</span>
+                  <input
+                    type="number"
+                    className={styles.budgetNumberInput}
+                    min={1}
+                    max={50}
+                    step={0.5}
+                    value={budgetCr}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (!isNaN(val)) setBudgetCr(Math.max(1, Math.min(50, val)));
+                    }}
+                  />
+                  <span style={{ color: '#94A3B8', fontSize: '0.72rem' }}>Cr</span>
+                </div>
               </div>
             </div>
 
@@ -673,22 +712,6 @@ export default function BudgetAllocator() {
                 value={budgetCr}
                 onChange={(e) => setBudgetCr(parseFloat(e.target.value))}
               />
-              <div className={styles.budgetInputBadge}>
-                <span>₹</span>
-                <input
-                  type="number"
-                  className={styles.budgetNumberInput}
-                  min={1}
-                  max={50}
-                  step={0.5}
-                  value={budgetCr}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (!isNaN(val)) setBudgetCr(Math.max(1, Math.min(50, val)));
-                  }}
-                />
-                <span style={{ color: '#64748b', fontSize: '0.75rem' }}>Cr</span>
-              </div>
             </div>
 
             <div className={styles.presetPillRow}>
@@ -705,9 +728,12 @@ export default function BudgetAllocator() {
             </div>
           </div>
 
-          {/* Strategy Segmented Switch */}
+          {/* Strategy Segmented Switch & Action Cluster */}
           <div className={styles.strategyBlock}>
-            <span className={styles.deckLabel}>Strategy Objective</span>
+            <span className={styles.deckLabel} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Target size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} />
+              Strategy Objective
+            </span>
             <div className={styles.pillSegmented}>
               {STRATEGIES.map((s) => (
                 <button
@@ -715,10 +741,46 @@ export default function BudgetAllocator() {
                   type="button"
                   className={`${styles.strategyBtn} ${strategy === s.key ? styles.strategyBtnActive : ''}`}
                   onClick={() => setStrategy(s.key)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                 >
-                  {s.label}
+                  {s.icon}
+                  <span>{s.label}</span>
                 </button>
               ))}
+            </div>
+            <div className={styles.deckActionCluster}>
+              <button
+                type="button"
+                className={`${styles.tuneToggleBtn} ${tuningOpen ? styles.tuneToggleBtnActive : ''}`}
+                onClick={() => setTuningOpen(!tuningOpen)}
+                title="Fine-tune priority floors and portfolio balance"
+              >
+                <SlidersHorizontal size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                <span>Tuning</span>
+                {activeTuningCount > 0 && <span className={styles.tuneBadge}>{activeTuningCount}</span>}
+              </button>
+
+              <button
+                type="button"
+                className={styles.solveQuickBtn}
+                onClick={() => {
+                  if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+                  executeSolve();
+                }}
+                disabled={isSolving || allInterventionsOff || noWardsSelected}
+              >
+                {isSolving ? (
+                  <>
+                    <LoaderCircle size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} className={styles.pulseDot} />
+                    <span>Optimizing…</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                    <span>Solve</span>
+                  </>
+                )}
+              </button>
             </div>
             <div className={styles.strategyNote}>
               {strategy === 'equity'
@@ -730,42 +792,6 @@ export default function BudgetAllocator() {
                 : 'Maximizes city-wide net surface temperature reduction (°C).'}
             </div>
           </div>
-
-          {/* Action & Tune Cluster */}
-          <div className={styles.deckActionCluster}>
-            <button
-              type="button"
-              className={`${styles.tuneToggleBtn} ${tuningOpen ? styles.tuneToggleBtnActive : ''}`}
-              onClick={() => setTuningOpen(!tuningOpen)}
-              title="Fine-tune priority floors and portfolio balance"
-            >
-              <SlidersHorizontal size={14} />
-              <span>Tuning</span>
-              {activeTuningCount > 0 && <span className={styles.tuneBadge}>{activeTuningCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              className={styles.solveQuickBtn}
-              onClick={() => {
-                if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-                executeSolve();
-              }}
-              disabled={isSolving || allInterventionsOff || noWardsSelected}
-            >
-              {isSolving ? (
-                <>
-                  <RotateCcw size={14} className={styles.pulseDot} />
-                  <span>Optimizing…</span>
-                </>
-              ) : (
-                <>
-                  <Check size={14} />
-                  <span>Solve</span>
-                </>
-              )}
-            </button>
-          </div>
         </div>
 
         {/* Collapsible Tuning Drawer (Minimal & Breathable) */}
@@ -775,7 +801,7 @@ export default function BudgetAllocator() {
             <div className={styles.tuningCard}>
               <div className={styles.tuningToggleHeader} onClick={() => setProtectPriority(!protectPriority)}>
                 <span className={styles.tuningLabel}>
-                  <ShieldCheck size={15} color="#0284c7" />
+                  <ShieldCheck size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} />
                   Protect priority wards
                 </span>
                 <div className={`${styles.switchTrack} ${protectPriority ? styles.switchTrackActive : ''}`}>
@@ -787,7 +813,7 @@ export default function BudgetAllocator() {
                 <div className={styles.subSliderBlock}>
                   <div className={styles.subSliderMeta}>
                     <span>Minimum budget floor:</span>
-                    <strong style={{ color: '#0284c7' }}>{equityFloorPct}%</strong>
+                    <strong style={{ color: '#38BDF8' }}>{equityFloorPct}%</strong>
                   </div>
                   <input
                     type="range"
@@ -800,7 +826,7 @@ export default function BudgetAllocator() {
                   />
                   <div className={styles.subSliderMeta}>
                     <span>Reserved for top:</span>
-                    <strong style={{ color: '#0284c7' }}>{topKWards} priority wards</strong>
+                    <strong style={{ color: '#38BDF8' }}>{topKWards} priority wards</strong>
                   </div>
                   <input
                     type="range"
@@ -819,7 +845,7 @@ export default function BudgetAllocator() {
             <div className={styles.tuningCard}>
               <div className={styles.tuningToggleHeader} onClick={() => setKeepBalanced(!keepBalanced)}>
                 <span className={styles.tuningLabel}>
-                  <Layers size={15} color="#0284c7" />
+                  <Layers3 size={ICON_SIZES.md} strokeWidth={ICON_STROKE} color={ICON_COLORS.cyan} />
                   Keep the mix balanced
                 </span>
                 <div className={`${styles.switchTrack} ${keepBalanced ? styles.switchTrackActive : ''}`}>
@@ -831,7 +857,7 @@ export default function BudgetAllocator() {
                 <div className={styles.subSliderBlock}>
                   <div className={styles.subSliderMeta}>
                     <span>Max share for any single intervention:</span>
-                    <strong style={{ color: '#0284c7' }}>{maxSharePct}%</strong>
+                    <strong style={{ color: '#38BDF8' }}>{maxSharePct}%</strong>
                   </div>
                   <input
                     type="range"
@@ -842,7 +868,7 @@ export default function BudgetAllocator() {
                     value={maxSharePct}
                     onChange={(e) => setMaxSharePct(parseInt(e.target.value, 10))}
                   />
-                  <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                  <div style={{ fontSize: '0.7rem', color: '#94A3B8' }}>
                     Prevents a single intervention from consuming all funds.
                   </div>
                 </div>
@@ -854,7 +880,7 @@ export default function BudgetAllocator() {
         {/* Tier 2: Intervention Chips & Ward Filter Bar */}
         <div className={styles.interventionBar}>
           <div className={styles.interventionPillList}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <span className={styles.interventionsCaption}>
               Interventions:
             </span>
             {Object.entries(INTERVENTION_CONFIG).map(([key, cfg]) => {
@@ -871,12 +897,7 @@ export default function BudgetAllocator() {
                     }))
                   }
                 >
-                  <span
-                    className={styles.chipDot}
-                    style={{
-                      background: active ? cfg.color : '#cbd5e1',
-                    }}
-                  />
+                  {INTERVENTION_ICONS[key]?.(active ? cfg.color : '#64748B')}
                   <span>{cfg.label}</span>
                 </button>
               );
@@ -885,7 +906,7 @@ export default function BudgetAllocator() {
               <button
                 type="button"
                 className={styles.interventionChip}
-                style={{ borderStyle: 'dashed', color: '#0284c7' }}
+                style={{ borderStyle: 'dashed', color: '#38BDF8', borderColor: '#38BDF8' }}
                 onClick={() =>
                   setActiveInterventions({
                     urban_forestry: true,
@@ -914,7 +935,7 @@ export default function BudgetAllocator() {
                   ? 'All 15 Wards'
                   : `${selectedWardIds.length} of 15 Wards`}
               </span>
-              <ChevronDown size={14} />
+              <ChevronDown size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
             </button>
 
             {wardDropdownOpen && (
@@ -923,14 +944,14 @@ export default function BudgetAllocator() {
                   <span>Select Ward Coverage</span>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                     <span
-                      style={{ color: '#0b3b60', fontWeight: 700, cursor: 'pointer' }}
+                      style={{ color: '#38BDF8', fontWeight: 700, cursor: 'pointer' }}
                       onClick={() => setSelectedWardIds(['all'])}
                     >
                       All Wards
                     </span>
-                    <span style={{ color: '#cbd5e1' }}>|</span>
+                    <span style={{ color: '#263650' }}>|</span>
                     <span
-                      style={{ color: '#b91c1c', fontWeight: 700, cursor: 'pointer' }}
+                      style={{ color: '#F87171', fontWeight: 700, cursor: 'pointer' }}
                       onClick={() => setSelectedWardIds([])}
                     >
                       Clear
@@ -982,11 +1003,11 @@ export default function BudgetAllocator() {
       {/* ── 4. Empty State When Off ── */}
       {(allInterventionsOff || noWardsSelected) && (
         <div className={styles.emptyStateCard}>
-          <AlertTriangle size={32} color="#f59e0b" />
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+          <CircleAlert size={ICON_SIZES.empty} strokeWidth={ICON_STROKE} color={ICON_COLORS.orange} />
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#F1F5F9', margin: 0 }}>
             No Active Parameters
           </h3>
-          <p style={{ fontSize: '0.85rem', maxWidth: '420px', margin: 0 }}>
+          <p style={{ fontSize: '0.84rem', maxWidth: '420px', margin: 0 }}>
             {allInterventionsOff
               ? 'Please turn on at least one civil cooling intervention chip above to compute allocations.'
               : 'Please select at least one ward to compute optimal budget allocation.'}
@@ -994,7 +1015,7 @@ export default function BudgetAllocator() {
         </div>
       )}
 
-      {/* ── 5. Bento Grid KPIs ── */}
+      {/* ── 5. Bento Grid KPIs (3x2) ── */}
       {solution && !allInterventionsOff && !noWardsSelected && (
         <>
           <div className={styles.bentoGrid}>
@@ -1002,19 +1023,19 @@ export default function BudgetAllocator() {
             <div className={styles.bentoCard}>
               <div className={styles.bentoHeader}>
                 <span className={styles.bentoLabel}>Sanctioned Outlay</span>
-                <div className={styles.bentoIconWrap} style={{ background: '#e0f2fe', color: '#0b3b60' }}>
-                  <Coins size={15} />
-                </div>
+                <IconBadge tone="cyan" variant="heading">
+                  <Wallet size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                </IconBadge>
               </div>
-              <div className={styles.bentoValue} style={{ color: '#0b3b60' }}>
+              <div className={styles.bentoValue} style={{ color: '#F1F5F9' }}>
                 ₹ {solution.summary.total_budget_allocated_cr.toFixed(2)}
-                <span style={{ fontSize: '0.85rem', fontWeight: 700, marginLeft: '3px' }}>Cr</span>
+                <span style={{ fontSize: '0.85rem', fontWeight: 700, marginLeft: '4px', color: '#CBD5E1' }}>Cr</span>
               </div>
               <div className={styles.bentoSub}>
                 {solution.summary.unallocated_cr > 0.05 ? (
-                  <span style={{ color: '#b45309' }}>₹ {solution.summary.unallocated_cr.toFixed(2)} Cr unallocated</span>
+                  <span style={{ color: '#FBBF24' }}>₹ {solution.summary.unallocated_cr.toFixed(2)} Cr unallocated</span>
                 ) : (
-                  <span style={{ color: '#15803d' }}>100% Capital Allocated</span>
+                  <span style={{ color: '#34D399' }}>100% Capital Allocated</span>
                 )}
               </div>
             </div>
@@ -1023,11 +1044,11 @@ export default function BudgetAllocator() {
             <div className={styles.bentoCard}>
               <div className={styles.bentoHeader}>
                 <span className={styles.bentoLabel}>Avg City Cooling</span>
-                <div className={styles.bentoIconWrap} style={{ background: '#ecfdf5', color: '#15803d' }}>
-                  <TrendingDown size={15} />
-                </div>
+                <IconBadge tone="green" variant="heading">
+                  <Snowflake size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                </IconBadge>
               </div>
-              <div className={styles.bentoValue} style={{ color: '#15803d' }}>
+              <div className={styles.bentoValue} style={{ color: '#34D399' }}>
                 -{solution.summary.city_average_cooling_c.toFixed(2)} °C
               </div>
               <div className={styles.bentoSub}>
@@ -1039,11 +1060,11 @@ export default function BudgetAllocator() {
             <div className={styles.bentoCard}>
               <div className={styles.bentoHeader}>
                 <span className={styles.bentoLabel}>Vulnerable Relief</span>
-                <div className={styles.bentoIconWrap} style={{ background: '#fffbeb', color: '#b45309' }}>
-                  <ShieldCheck size={15} />
-                </div>
+                <IconBadge tone="orange" variant="heading">
+                  <ShieldAlert size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                </IconBadge>
               </div>
-              <div className={styles.bentoValue} style={{ color: '#b45309' }}>
+              <div className={styles.bentoValue} style={{ color: '#FBBF24' }}>
                 {formatCompactIndian(solution.summary.vulnerable_person_degrees_relieved)}
               </div>
               <div className={styles.bentoSub}>
@@ -1055,11 +1076,11 @@ export default function BudgetAllocator() {
             <div className={styles.bentoCard}>
               <div className={styles.bentoHeader}>
                 <span className={styles.bentoLabel}>Total Relief</span>
-                <div className={styles.bentoIconWrap} style={{ background: '#f1f5f9', color: '#334155' }}>
-                  <BarChart3 size={15} />
-                </div>
+                <IconBadge tone="teal" variant="heading">
+                  <ChartNoAxesCombined size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                </IconBadge>
               </div>
-              <div className={styles.bentoValue} style={{ color: '#0f172a' }}>
+              <div className={styles.bentoValue} style={{ color: '#F1F5F9' }}>
                 {formatCompactIndian(solution.summary.total_person_degrees_relieved)}
               </div>
               <div className={styles.bentoSub}>
@@ -1071,11 +1092,11 @@ export default function BudgetAllocator() {
             <div className={styles.bentoCard}>
               <div className={styles.bentoHeader}>
                 <span className={styles.bentoLabel}>Cost / Degree</span>
-                <div className={styles.bentoIconWrap} style={{ background: '#f1f5f9', color: '#475569' }}>
-                  <Coins size={15} />
-                </div>
+                <IconBadge tone="blue" variant="heading">
+                  <Coins size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                </IconBadge>
               </div>
-              <div className={styles.bentoValue} style={{ color: '#0f172a' }}>
+              <div className={styles.bentoValue} style={{ color: '#F1F5F9' }}>
                 {solution.summary.cost_per_person_degree_inr !== null
                   ? `₹ ${solution.summary.cost_per_person_degree_inr.toFixed(1)}`
                   : '—'}
@@ -1089,13 +1110,13 @@ export default function BudgetAllocator() {
             <div className={styles.bentoCard}>
               <div className={styles.bentoHeader}>
                 <span className={styles.bentoLabel}>Wards Sanctioned</span>
-                <div className={styles.bentoIconWrap} style={{ background: '#e0f2fe', color: '#0b3b60' }}>
-                  <MapPin size={15} />
-                </div>
+                <IconBadge tone="teal" variant="heading">
+                  <MapPinned size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} />
+                </IconBadge>
               </div>
-              <div className={styles.bentoValue} style={{ color: '#0b3b60' }}>
+              <div className={styles.bentoValue} style={{ color: '#F1F5F9' }}>
                 {solution.summary.wards_funded}{' '}
-                <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>/ 15</span>
+                <span style={{ fontSize: '0.85rem', color: '#64748B', fontWeight: 600 }}>/ 15</span>
               </div>
               <div className={styles.bentoSub}>
                 Top: {solution.summary.top_funded_ward ? cleanWardName(solution.summary.top_funded_ward) : 'None'}
@@ -1109,7 +1130,9 @@ export default function BudgetAllocator() {
             <div className={styles.studioCard}>
               <div className={styles.studioHeader}>
                 <div className={styles.studioTitle}>
-                  <MapPin size={18} color="#0284c7" />
+                  <IconBadge tone="cyan" variant="heading">
+                    <MapPinned size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  </IconBadge>
                   Spatial Budget Distribution
                 </div>
 
@@ -1195,7 +1218,7 @@ export default function BudgetAllocator() {
                 </MapContainer>
 
                 <div className={styles.floatingMapLegend}>
-                  <div style={{ fontWeight: 700, color: '#0f172a' }}>
+                  <div style={{ fontWeight: 700, color: '#F1F5F9' }}>
                     {mapShadingMode === 'budget' ? 'Allocated Budget' : 'Thermal Cooling'}
                   </div>
                   <div
@@ -1203,17 +1226,17 @@ export default function BudgetAllocator() {
                     style={{
                       background:
                         mapShadingMode === 'budget'
-                          ? 'linear-gradient(90deg, rgba(2,132,199,0.3) 0%, rgba(2,132,199,0.95) 100%)'
+                          ? 'linear-gradient(90deg, rgba(2,132,199,0.3) 0%, rgba(56,189,248,0.95) 100%)'
                           : 'linear-gradient(90deg, rgba(16,185,129,0.3) 0%, rgba(16,185,129,0.95) 100%)',
                     }}
                   />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#94A3B8' }}>
                     <span>0</span>
                     <span>{mapShadingMode === 'budget' ? `₹ ${maxBudget.toFixed(1)} Cr` : `-${maxCooling.toFixed(2)} °C`}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                     <div style={{ width: '8px', height: '8px', background: '#334155', borderRadius: '2px' }} />
-                    <span style={{ color: '#64748b' }}>Unfunded Ward</span>
+                    <span style={{ color: '#94A3B8' }}>Unfunded Ward</span>
                   </div>
                 </div>
               </div>
@@ -1223,10 +1246,12 @@ export default function BudgetAllocator() {
             <div className={styles.studioCard}>
               <div className={styles.studioHeader}>
                 <div className={styles.studioTitle}>
-                  <BarChart3 size={18} color="#0284c7" />
+                  <IconBadge tone="teal" variant="heading">
+                    <ChartNoAxesCombined size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  </IconBadge>
                   Ward Investment Breakdown
                 </div>
-                <span style={{ fontSize: '0.74rem', color: '#64748b' }}>Click bar to inspect</span>
+                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Click bar to inspect</span>
               </div>
 
               {/* Mix Summary Tags */}
@@ -1236,9 +1261,9 @@ export default function BudgetAllocator() {
                   if (!cfg) return null;
                   return (
                     <div key={key} className={styles.mixPillTag}>
-                      <span className={styles.colorGlowDot} style={{ background: cfg.color }} />
-                      <span style={{ color: '#64748b' }}>{cfg.label}:</span>
-                      <strong style={{ color: '#0f172a' }}>₹ {valCr.toFixed(2)} Cr</strong>
+                      {INTERVENTION_ICONS[key]?.(cfg.color)}
+                      <span style={{ color: '#94A3B8' }}>{cfg.label}:</span>
+                      <strong style={{ color: '#F1F5F9' }}>₹ {valCr.toFixed(2)} Cr</strong>
                     </div>
                   );
                 })}
@@ -1256,19 +1281,19 @@ export default function BudgetAllocator() {
                       onClick={() => setSelectedWardDetail(wa)}
                     >
                       <div className={styles.barMetaRow}>
-                        <span style={{ color: '#0f172a' }}>
+                        <span style={{ color: '#F1F5F9' }}>
                           #{wa.priority_rank} {cleanWardName(wa.ward_name)}
                         </span>
-                        <span>
+                        <span style={{ color: '#38BDF8' }}>
                           ₹ {total.toFixed(2)} Cr{' '}
-                          <span style={{ color: '#10b981', marginLeft: '6px' }}>(-{wa.cooling_achieved_c.toFixed(2)} °C)</span>
+                          <span style={{ color: '#34D399', marginLeft: '6px' }}>(-{wa.cooling_achieved_c.toFixed(2)} °C)</span>
                         </span>
                       </div>
                       <div className={styles.trackBackground}>
                         {Object.entries(wa.investments).map(([iKey, inv]) => {
                           const cost = inv.cost_cr;
                           if (cost <= 0) return null;
-                          const pct = (cost / total) * 100;
+                          const pct = total > 0 ? (cost / total) * 100 : 0;
                           const cfg = INTERVENTION_CONFIG[iKey];
                           return (
                             <div
@@ -1276,7 +1301,7 @@ export default function BudgetAllocator() {
                               className={styles.segmentFill}
                               style={{
                                 width: `${pct}%`,
-                                background: cfg?.color || '#0284c7',
+                                background: cfg?.color || '#38BDF8',
                               }}
                               title={`${cfg?.label || iKey}: ₹${cost.toFixed(2)} Cr (${pct.toFixed(0)}%)`}
                             />
@@ -1294,7 +1319,9 @@ export default function BudgetAllocator() {
           <div className={styles.tableContainerCard}>
             <div className={styles.studioHeader}>
               <div className={styles.studioTitle}>
-                <Layers size={18} className={styles.titleIconGov} />
+                <IconBadge tone="blue" variant="heading">
+                  <CalendarDays size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                </IconBadge>
                 Ward Investment Schedule & Quantities
               </div>
               <span className={styles.tableHeaderSub}>
@@ -1312,7 +1339,7 @@ export default function BudgetAllocator() {
                         setSortAsc(!sortAsc);
                       }}
                     >
-                      Ward <ArrowUpDown size={11} style={{ display: 'inline' }} />
+                      Ward <ArrowUpDown size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} style={{ display: 'inline' }} />
                     </th>
                     <th
                       onClick={() => {
@@ -1320,7 +1347,7 @@ export default function BudgetAllocator() {
                         setSortAsc(!sortAsc);
                       }}
                     >
-                      Rank <ArrowUpDown size={11} style={{ display: 'inline' }} />
+                      Rank <ArrowUpDown size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} style={{ display: 'inline' }} />
                     </th>
                     <th
                       onClick={() => {
@@ -1328,7 +1355,7 @@ export default function BudgetAllocator() {
                         setSortAsc(!sortAsc);
                       }}
                     >
-                      Budget (₹ Cr) <ArrowUpDown size={11} style={{ display: 'inline' }} />
+                      Budget (₹ Cr) <ArrowUpDown size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} style={{ display: 'inline' }} />
                     </th>
                     <th
                       onClick={() => {
@@ -1336,7 +1363,7 @@ export default function BudgetAllocator() {
                         setSortAsc(!sortAsc);
                       }}
                     >
-                      Cooling <ArrowUpDown size={11} style={{ display: 'inline' }} />
+                      Cooling <ArrowUpDown size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} style={{ display: 'inline' }} />
                     </th>
                     <th>LST Before → After</th>
                     <th
@@ -1345,7 +1372,7 @@ export default function BudgetAllocator() {
                         setSortAsc(!sortAsc);
                       }}
                     >
-                      Person-Degrees <ArrowUpDown size={11} style={{ display: 'inline' }} />
+                      Person-Degrees <ArrowUpDown size={ICON_SIZES.xs} strokeWidth={ICON_STROKE} style={{ display: 'inline' }} />
                     </th>
                     {allocatedInterventionKeys.map((iKey) => (
                       <th key={iKey}>
@@ -1375,20 +1402,20 @@ export default function BudgetAllocator() {
                         style={{ cursor: 'pointer' }}
                       >
                         <td>
-                          <strong>{cleanWardName(w.ward_name)}</strong>
+                          <strong style={{ color: '#F1F5F9' }}>{cleanWardName(w.ward_name)}</strong>
                         </td>
                         <td>
                           <span className={styles.quantityBadge}>#{w.priority_rank}</span>
                         </td>
-                        <td style={{ fontWeight: 700, color: '#0284c7' }}>
+                        <td style={{ fontWeight: 700, color: '#38BDF8' }}>
                           ₹ {w.allocated_budget_cr.toFixed(2)} Cr
                         </td>
-                        <td style={{ fontWeight: 700, color: '#10b981' }}>
+                        <td style={{ fontWeight: 700, color: '#34D399' }}>
                           -{w.cooling_achieved_c.toFixed(2)} °C
                         </td>
                         <td>
-                          <span style={{ color: '#64748b' }}>{w.baseline_lst_c.toFixed(1)}°</span> →{' '}
-                          <strong style={{ color: '#0f766e' }}>{w.post_intervention_lst_c.toFixed(1)}°C</strong>
+                          <span style={{ color: '#94A3B8' }}>{w.baseline_lst_c.toFixed(1)}°</span> →{' '}
+                          <strong style={{ color: '#2DD4BF' }}>{w.post_intervention_lst_c.toFixed(1)}°C</strong>
                         </td>
                         <td>{formatIndianNumber(w.person_degrees_relieved)}</td>
                         {/* Dynamic Active Intervention Columns (Empty columns omitted) */}
@@ -1398,7 +1425,7 @@ export default function BudgetAllocator() {
                           if (!item || item.cost_cr <= 0) {
                             return (
                               <td key={iKey}>
-                                <span style={{ color: '#cbd5e1' }}>—</span>
+                                <span style={{ color: '#475569' }}>—</span>
                               </td>
                             );
                           }
@@ -1436,17 +1463,17 @@ export default function BudgetAllocator() {
                     <tr className={styles.tableTotalRow}>
                       <td><strong>CITY TOTAL / AVG</strong></td>
                       <td><span className={styles.quantityBadge}>15 Wards</span></td>
-                      <td style={{ fontWeight: 800, color: '#0284c7' }}>
+                      <td style={{ fontWeight: 800, color: '#38BDF8' }}>
                         ₹ {solution.summary.total_budget_allocated_cr.toFixed(2)} Cr
                       </td>
-                      <td style={{ fontWeight: 800, color: '#10b981' }}>
+                      <td style={{ fontWeight: 800, color: '#34D399' }}>
                         -{solution.summary.city_average_cooling_c.toFixed(2)} °C
                       </td>
                       <td>
-                        <span style={{ color: '#64748b' }}>
+                        <span style={{ color: '#94A3B8' }}>
                           {(solution.ward_allocations.reduce((s, w) => s + (w.baseline_lst_c || 0), 0) / (solution.ward_allocations.length || 1)).toFixed(1)}°
                         </span> →{' '}
-                        <strong style={{ color: '#0f766e' }}>
+                        <strong style={{ color: '#2DD4BF' }}>
                           {(solution.ward_allocations.reduce((s, w) => s + (w.post_intervention_lst_c || 0), 0) / (solution.ward_allocations.length || 1)).toFixed(1)}°C
                         </strong>
                       </td>
@@ -1454,7 +1481,7 @@ export default function BudgetAllocator() {
                         {formatIndianNumber(solution.summary.total_person_degrees_relieved)}
                       </td>
                       {allocatedInterventionKeys.map((iKey) => (
-                        <td key={iKey} style={{ fontWeight: 700, color: '#0b3b60' }}>
+                        <td key={iKey} style={{ fontWeight: 700, color: '#38BDF8' }}>
                           ₹ {(solution.summary.intervention_mix_cr[iKey] || 0).toFixed(2)} Cr
                         </td>
                       ))}
@@ -1465,7 +1492,7 @@ export default function BudgetAllocator() {
             </div>
 
             <div className={styles.modelDisclaimerNote}>
-              <Info size={14} style={{ color: '#0284c7', flexShrink: 0, marginTop: '2px' }} />
+              <Info size={ICON_SIZES.sm} strokeWidth={ICON_STROKE} style={{ color: ICON_COLORS.cyan, flexShrink: 0, marginTop: '2px' }} />
               <div>
                 <strong>Model-Based Projections:</strong> Cooling estimates and temperature reductions are simulated projections calculated from UrbanLensAI's trained Random Forest model (<code>urbanlens_rf_deploy_model.pkl</code>) and ward microclimate sensitivities, not guaranteed real-world outcomes.
               </div>
@@ -1480,12 +1507,12 @@ export default function BudgetAllocator() {
           <div className={styles.drawerSheet} onClick={(e) => e.stopPropagation()}>
             <div className={styles.drawerHeader}>
               <div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0b3b60', margin: 0 }}>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: '#F1F5F9', margin: 0 }}>
                   {cleanWardName(selectedWardDetail.ward_name)}
                 </h2>
-                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>
-                  <span style={{ fontWeight: 700, color: '#0b3b60' }}>Priority Rank #{selectedWardDetail.priority_rank}</span>
-                  <span style={{ margin: '0 6px', color: '#cbd5e1' }}>•</span>
+                <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: '3px' }}>
+                  <span style={{ fontWeight: 700, color: '#38BDF8' }}>Priority Rank #{selectedWardDetail.priority_rank}</span>
+                  <span style={{ margin: '0 6px', color: '#475569' }}>•</span>
                   <span>PMC Administrative Zone</span>
                 </div>
               </div>
@@ -1495,58 +1522,58 @@ export default function BudgetAllocator() {
                 onClick={() => setSelectedWardDetail(null)}
                 aria-label="Close details"
               >
-                <X size={18} />
+                <X size={ICON_SIZES.lg} strokeWidth={ICON_STROKE} />
               </button>
             </div>
 
             {/* Ward Metrics Bento */}
             <div className={styles.drawerBento}>
               <div className={styles.drawerMiniCard}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
                   Allocated Capital
                 </div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#0284c7', marginTop: '2px' }}>
+                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#38BDF8', marginTop: '3px' }}>
                   ₹ {selectedWardDetail.allocated_budget_cr.toFixed(2)} Cr
                 </div>
               </div>
               <div className={styles.drawerMiniCard}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
                   Cooling Relief
                 </div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>
+                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#34D399', marginTop: '3px' }}>
                   -{selectedWardDetail.cooling_achieved_c.toFixed(2)} °C
                 </div>
               </div>
               <div className={styles.drawerMiniCard}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
                   Baseline LST
                 </div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
+                <div style={{ fontSize: '1.18rem', fontWeight: 700, color: '#F1F5F9', marginTop: '3px' }}>
                   {selectedWardDetail.baseline_lst_c.toFixed(1)} °C
                 </div>
               </div>
               <div className={styles.drawerMiniCard}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
                   Projected LST
                 </div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#059669', marginTop: '2px' }}>
+                <div style={{ fontSize: '1.18rem', fontWeight: 700, color: '#2DD4BF', marginTop: '3px' }}>
                   {selectedWardDetail.post_intervention_lst_c.toFixed(1)} °C
                 </div>
               </div>
             </div>
 
-            <div style={{ fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
+            <div style={{ fontSize: '0.8rem', color: '#94A3B8', lineHeight: 1.5 }}>
               Person-degrees relieved:{' '}
-              <strong>{formatIndianNumber(selectedWardDetail.person_degrees_relieved)}</strong> (Vulnerable residents:{' '}
-              <strong>{formatIndianNumber(selectedWardDetail.vulnerable_person_degrees_relieved)}</strong>)
+              <strong style={{ color: '#F1F5F9' }}>{formatIndianNumber(selectedWardDetail.person_degrees_relieved)}</strong> (Vulnerable residents:{' '}
+              <strong style={{ color: '#F1F5F9' }}>{formatIndianNumber(selectedWardDetail.vulnerable_person_degrees_relieved)}</strong>)
             </div>
 
             {/* Bill of Materials & Physical Caps */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <h3 style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+              <h3 style={{ fontSize: '0.92rem', fontWeight: 700, color: '#F1F5F9', margin: 0 }}>
                 Interventions & Capacity Utilization
               </h3>
-              <p style={{ fontSize: '0.74rem', color: '#64748b', margin: 0 }}>
+              <p style={{ fontSize: '0.74rem', color: '#94A3B8', margin: 0 }}>
                 Allocated budget versus maximum physical/data limit in this ward.
               </p>
 
@@ -1576,15 +1603,15 @@ export default function BudgetAllocator() {
                     return (
                       <div key={iKey} className={styles.bomCard}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontWeight: 600, fontSize: '0.8rem', color: '#1e293b' }}>
+                          <span style={{ fontWeight: 600, fontSize: '0.8rem', color: '#F1F5F9' }}>
                             <span className={styles.colorGlowDot} style={{ background: cfg.color, display: 'inline-block', marginRight: '6px' }} />
                             {cfg.label}
                           </span>
-                          <span style={{ fontWeight: 700, fontSize: '0.8rem', color: costCr > 0 ? '#0284c7' : '#94a3b8' }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.8rem', color: costCr > 0 ? '#38BDF8' : '#64748B' }}>
                             ₹ {costCr.toFixed(2)} Cr
                           </span>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#64748b' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#94A3B8' }}>
                           <span>Quantity: {unitsText}</span>
                           <span>Cap: ₹{capCr.toFixed(2)} Cr ({capRatio.toFixed(0)}% used)</span>
                         </div>

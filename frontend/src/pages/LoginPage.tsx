@@ -8,7 +8,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, AlertCircle, Scan } from 'lucide-react';
+import { Mail, LockKeyhole, Eye, EyeOff, CircleAlert, LogIn, Scan } from 'lucide-react';
+import { ICON_SIZES, ICON_STROKE } from '../components/IconSystem';
 import { useAuth } from '../context/AuthContext';
 import styles from './auth.module.css';
 
@@ -97,7 +98,7 @@ export default function LoginPage() {
         {/* Error banner */}
         {error && (
           <div className={styles.errorBanner} role="alert" id="login-error">
-            <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <CircleAlert size={ICON_SIZES.md} strokeWidth={ICON_STROKE} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>{error}</span>
           </div>
         )}
@@ -108,7 +109,7 @@ export default function LoginPage() {
             <div className={styles.field}>
               <label htmlFor="login-email" className={styles.label}>Email address</label>
               <div className={styles.inputWrapper}>
-                <Mail size={16} className={styles.inputIcon} />
+                <Mail size={ICON_SIZES.md} strokeWidth={ICON_STROKE} className={styles.inputIcon} />
                 <input
                   id="login-email"
                   type="email"
@@ -127,7 +128,7 @@ export default function LoginPage() {
             <div className={styles.field}>
               <label htmlFor="login-password" className={styles.label}>Password</label>
               <div className={styles.inputWrapper}>
-                <Lock size={16} className={styles.inputIcon} />
+                <LockKeyhole size={ICON_SIZES.md} strokeWidth={ICON_STROKE} className={styles.inputIcon} />
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
@@ -147,7 +148,11 @@ export default function LoginPage() {
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   tabIndex={-1}
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showPassword ? (
+                    <EyeOff size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  ) : (
+                    <Eye size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                  )}
                 </button>
               </div>
             </div>
@@ -165,7 +170,10 @@ export default function LoginPage() {
                 Signing in…
               </>
             ) : (
-              'Sign In'
+              <>
+                <LogIn size={ICON_SIZES.md} strokeWidth={ICON_STROKE} />
+                <span>Sign In</span>
+              </>
             )}
           </button>
         </form>
